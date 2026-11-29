@@ -1,0 +1,291 @@
+local Players=game:GetService("Players")
+local RunService=game:GetService("RunService")
+local PhysicsService=game:GetService("PhysicsService")
+local InsertService=game:GetService("InsertService")
+local lp=Players.LocalPlayer
+local c=lp.Character or lp.CharacterAdded:Wait()
+if not c or not c.Parent then return end
+c.Archivable=true
+pcall(function()
+local oldClone=workspace:FindFirstChild(lp.Name.."_Clone")
+if oldClone then oldClone:Destroy() end
+local oldNameClone=workspace:FindFirstChild("Scratch The Killer")
+if oldNameClone then oldNameClone:Destroy() end
+if lp:FindFirstChild("PlayerGui") then
+local oldSprint=lp.PlayerGui:FindFirstChild("SprintGui")
+if oldSprint then oldSprint:Destroy() end
+end
+end)
+local PLAYER_GROUP="Noli"
+local CLONE_GROUP="Is GAY"
+pcall(function()
+PhysicsService:RegisterCollisionGroup(PLAYER_GROUP)
+PhysicsService:RegisterCollisionGroup(CLONE_GROUP)
+PhysicsService:CollisionGroupSetCollidable(PLAYER_GROUP,CLONE_GROUP,false)
+end)
+local hrp0=c:WaitForChild("HumanoidRootPart")
+local humanoid=c:WaitForChild("Humanoid")
+local animator=humanoid:FindFirstChildWhichIsA("Animator") or Instance.new("Animator",humanoid)
+local hrp1=hrp0:Clone()
+c.Parent=nil
+hrp0.Parent=hrp1
+if hrp0:FindFirstChild("RootJoint") then
+hrp0.RootJoint.Part0=nil
+end
+hrp1.Parent=c
+c.Parent=workspace
+local clone=c:Clone()
+c.Archivable=false
+clone.Name=lp.Name.."_Clone"
+clone.Parent=workspace
+local cloneRoot=clone:WaitForChild("HumanoidRootPart")
+local cloneHumanoid=clone:WaitForChild("Humanoid")
+cloneHumanoid.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
+cloneHumanoid.AutoRotate=false
+cloneHumanoid.PlatformStand=true
+local camera=workspace.CurrentCamera
+local cloneHead=clone:FindFirstChild("Head") or cloneRoot
+if camera then
+camera.CameraSubject=cloneHead
+end
+for _,part in ipairs(c:GetDescendants()) do
+if part:IsA("BasePart") then
+part.Transparency=1
+pcall(function() part.CollisionGroup=PLAYER_GROUP end)
+elseif part:IsA("Decal") then
+part.Transparency=1
+elseif part:IsA("Accoutrement") or part:IsA("Accessory") then
+local handle=part:FindFirstChild("Handle")
+if handle and handle:IsA("BasePart") then
+handle.Transparency=1
+pcall(function() handle.CollisionGroup=PLAYER_GROUP end)
+end
+end
+end
+local function isHeadOrHairAccessory(acc)
+if acc:IsA("Accessory") then
+local accType=acc.AccessoryType
+if accType==Enum.AccessoryType.Hat or accType==Enum.AccessoryType.Hair or accType==Enum.AccessoryType.Face then
+return true
+end
+end
+local handle=acc:FindFirstChild("Handle")
+if handle then
+local weld=handle:FindFirstChildWhichIsA("Weld") or handle:FindFirstChildWhichIsA("Motor6D")
+if weld and (weld.Part0==cloneHead or weld.Part1==cloneHead) then
+return true
+end
+for _,att in ipairs(handle:GetChildren()) do
+if att:IsA("Attachment") and cloneHead:FindFirstChild(att.Name) then
+return true
+end
+end
+end
+return false
+end
+local partPairs={}
+local cloneParts={}
+for _,object in ipairs(clone:GetDescendants()) do
+if object:IsA("Script") or object:IsA("LocalScript") then
+object:Destroy()
+elseif object:IsA("Motor6D") and object.Name~="Neck" then
+object:Destroy()
+elseif object:IsA("BasePart") then
+object.CastShadow=false
+object.CanCollide=false
+object.CanTouch=false
+object.CanQuery=false
+object.Massless=true
+object.Anchored=true
+pcall(function() object.CollisionGroup=CLONE_GROUP end)
+table.insert(cloneParts,object)
+local accParent=object:FindFirstAncestorWhichIsA("Accessory") or object:FindFirstAncestorWhichIsA("Accoutrement")
+local keepVisible=(object.Name=="Head") or (accParent and isHeadOrHairAccessory(accParent))
+if keepVisible then
+object.Transparency=0
+else
+object.Transparency=1
+end
+if object.Name~="HumanoidRootPart" then
+local realPart=c:FindFirstChild(object.Name,true)
+if realPart and realPart:IsA("BasePart") then
+table.insert(partPairs,{real=realPart,clone=object})
+end
+end
+elseif object:IsA("Decal") then
+if object.Parent and object.Parent.Name=="Head" then
+object.Transparency=0
+else
+object.Transparency=1
+end
+end
+end
+hrp0.Transparency=1
+local cloneSkinColor=Color3.fromRGB(255,255,255)
+pcall(function()
+local headPart=clone:FindFirstChild("Head")
+local bodyColors=clone:FindFirstChildOfClass("BodyColors")
+if headPart and headPart:IsA("BasePart") then
+cloneSkinColor=headPart.Color
+elseif bodyColors then
+cloneSkinColor=bodyColors.HeadColor3
+end
+end)
+local gToiletPosition=Vector3.new(0,-0.5,0)
+local gToiletRotation=Vector3.new(0,180,0)
+local neckPosition=Vector3.new(0,-1.8,0)
+local neckRotation=Vector3.new(0,0,0)
+local accessoryConfigs={
+{name="(neck)",assetId="14967052992",targetPart=clone:WaitForChild("Head"),pos=neckPosition,rot=neckRotation,forceColor=true},
+{name="G-toilet",assetId="133167230763406",targetPart=hrp1,pos=gToiletPosition,rot=gToiletRotation,forceColor=false}
+}
+local spawnedAccessories={}
+for _,config in ipairs(accessoryConfigs) do
+task.spawn(function()
+local success,objects=pcall(function()
+return game:GetObjects("rbxassetid://"..config.assetId)
+end)
+if success and #objects>0 then
+local accModel=objects[1]
+accModel.Name=config.name
+accModel.Parent=workspace
+local handle=accModel:IsA("BasePart") and accModel or accModel:FindFirstChild("Handle") or accModel:FindFirstChildWhichIsA("BasePart",true)
+if handle then
+handle.CastShadow=false
+handle.Anchored=true
+handle.CanCollide=false
+handle.CanTouch=false
+handle.CanQuery=false
+if config.forceColor then
+local allItems=accModel:GetDescendants()
+table.insert(allItems,accModel)
+for _,desc in ipairs(allItems) do
+if desc:IsA("Decal") or desc:IsA("Texture") or desc:IsA("SurfaceAppearance") then
+desc:Destroy()
+elseif desc:IsA("SpecialMesh") then
+desc.TextureId=""
+desc.VertexColor=Vector3.new(cloneSkinColor.R,cloneSkinColor.G,cloneSkinColor.B)
+elseif desc:IsA("MeshPart") then
+desc.TextureID=""
+desc.Material=Enum.Material.SmoothPlastic
+desc.Color=cloneSkinColor
+elseif desc:IsA("BasePart") then
+desc.Material=Enum.Material.SmoothPlastic
+desc.Color=cloneSkinColor
+end
+end
+end
+pcall(function() handle.CollisionGroup=CLONE_GROUP end)
+local rotCF=CFrame.Angles(math.rad(config.rot.X),math.rad(config.rot.Y),math.rad(config.rot.Z))
+table.insert(spawnedAccessories,{model=accModel,part=handle,targetPart=config.targetPart,offset=CFrame.new(config.pos)*rotCF})
+else
+accModel:Destroy()
+end
+end
+end)
+end
+local diedConn
+diedConn=humanoid.Died:Connect(function()
+if clone and clone.Parent then clone:Destroy() end
+for _,track in ipairs(allTracks) do
+pcall(function() track:Stop(0.3) end)
+end
+for _,acc in ipairs(spawnedAccessories) do
+if acc.model and acc.model.Parent then acc.model:Destroy() end
+end
+if diedConn then diedConn:Disconnect() end
+end)
+local PriorityLayers={
+Enum.AnimationPriority.Core,
+Enum.AnimationPriority.Idle,
+Enum.AnimationPriority.Movement,
+Enum.AnimationPriority.Action,
+Enum.AnimationPriority.Action2,
+Enum.AnimationPriority.Action3,
+Enum.AnimationPriority.Action4
+}
+local function SetLayer(track,layer)
+layer=math.clamp(layer,1,#PriorityLayers)
+track.Priority=PriorityLayers[layer]
+end
+local allTracks={}
+local function LoadTrack(id,layer)
+local anim=Instance.new("Animation")
+anim.AnimationId="http://www.roblox.com/asset/?version=1&id="..id
+local track=animator:LoadAnimation(anim)
+SetLayer(track,layer)
+track.Looped=true
+table.insert(allTracks,track)
+return track
+end
+local animTrack1=LoadTrack("42070810",2)
+local animTrack2=LoadTrack("121572214",3)
+local function PlayAnimations(active)
+if active then
+if not animTrack1.IsPlaying then
+animTrack1:Play(0.3)
+animTrack1:AdjustSpeed(1)
+end
+if not animTrack2.IsPlaying then
+animTrack2:Play(0.3)
+animTrack2:AdjustSpeed(1)
+end
+else
+if animTrack1.IsPlaying then
+animTrack1:Stop(0.3)
+end
+if animTrack2.IsPlaying then
+animTrack2:Stop(0.3)
+end
+end
+end
+local poseTime=0
+local pose1=CFrame.new(0.000000,-1.146000,-0.381000,1.000000,0.000000,0.000000,0.000000,1.000000,0.000000,0.000000,0.000000,1.000000)
+local pose2=CFrame.new(0.000000,-2.206000,-0.381000,1.000000,0.000000,0.000000,0.000000,1.000000,0.000000,0.000000,0.000000,1.000000)
+local currentPoseTarget=pose1
+local hbConnection
+hbConnection=RunService.Heartbeat:Connect(function(dt)
+if not c or not c.Parent or not hrp0 or not hrp1 or not clone or not clone.Parent or humanoid.Health<=0 then
+if clone and clone.Parent then clone:Destroy() end
+for _,acc in ipairs(spawnedAccessories) do
+if acc.model and acc.model.Parent then acc.model:Destroy() end
+end
+if hbConnection then hbConnection:Disconnect() end
+return
+end
+if camera and camera.CameraSubject~=cloneHead then
+camera.CameraSubject=cloneHead
+end
+for _,part in ipairs(cloneParts) do
+part.CastShadow=false
+part.CanCollide=false
+part.CanTouch=false
+part.CanQuery=false
+end
+PlayAnimations(true)
+poseTime=poseTime+dt
+local cycleDuration=1.0
+local progress=(poseTime%cycleDuration)/0.5
+local alpha=math.clamp(progress,0,1)
+alpha=(1-math.cos(alpha*math.pi))/2
+local targetPose=pose1
+if math.floor(poseTime/0.5)%2==1 then
+targetPose=pose2
+alpha=1-alpha
+end
+currentPoseTarget=currentPoseTarget:Lerp(targetPose,math.clamp(dt*10,0,1))
+local finalCFrame=hrp1.CFrame*currentPoseTarget
+hrp0.CFrame=finalCFrame
+hrp0.AssemblyLinearVelocity=hrp1.AssemblyLinearVelocity
+cloneRoot.CFrame=finalCFrame
+local realRootCFrame=hrp1.CFrame
+for _,pair in ipairs(partPairs) do
+local offsetFromRealRoot=realRootCFrame:ToObjectSpace(pair.real.CFrame)
+pair.clone.CFrame=finalCFrame*offsetFromRealRoot
+end
+for _,acc in ipairs(spawnedAccessories) do
+if acc.model and acc.model.Parent and acc.part and acc.targetPart and acc.targetPart.Parent then
+acc.part.CFrame=acc.targetPart.CFrame*acc.offset
+end
+end
+end)

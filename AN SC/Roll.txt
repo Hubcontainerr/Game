@@ -1,0 +1,185 @@
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local PhysicsService = game:GetService("PhysicsService")
+
+local lp = Players.LocalPlayer
+local c = lp.Character or lp.CharacterAdded:Wait()
+if not c or not c.Parent then return end
+
+c.Archivable = true
+
+pcall(function()
+local oldClone = workspace:FindFirstChild(lp.Name .. "_Clone")
+if oldClone then oldClone:Destroy() end
+
+local playerGui = lp:FindFirstChild("PlayerGui")
+if playerGui then
+for _, guiName in ipairs({"yummy", "SprintGui", "EmoteGui"}) do
+local oldGui = playerGui:FindFirstChild(guiName)
+if oldGui then oldGui:Destroy() end
+end
+end
+end)
+
+local PLAYER_GROUP = "Noli"
+local CLONE_GROUP = "Is GAY"
+
+pcall(function()
+PhysicsService:RegisterCollisionGroup(PLAYER_GROUP)
+PhysicsService:RegisterCollisionGroup(CLONE_GROUP)
+PhysicsService:CollisionGroupSetCollidable(PLAYER_GROUP, CLONE_GROUP, false)
+end)
+
+local hrp0 = c:WaitForChild("HumanoidRootPart")
+local humanoid = c:WaitForChild("Humanoid")
+
+local hrp1 = hrp0:Clone()
+c.Parent = nil
+hrp0.Parent = hrp1
+
+if hrp0:FindFirstChild("RootJoint") then
+hrp0.RootJoint.Part0 = nil
+end
+
+hrp1.Parent = c
+c.Parent = workspace
+
+local clone = c:Clone()
+c.Archivable = false
+clone.Name = lp.Name .. "_Clone"
+clone.Parent = workspace
+
+local cloneRoot = clone:WaitForChild("HumanoidRootPart")
+local cloneHumanoid = clone:WaitForChild("Humanoid")
+
+cloneHumanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+cloneHumanoid.AutoRotate = false
+cloneHumanoid.PlatformStand = true
+
+local camera = workspace.CurrentCamera
+local cloneHead = clone:FindFirstChild("Head") or cloneRoot
+
+if camera then
+camera.CameraSubject = cloneHead
+end
+
+for _, part in ipairs(c:GetDescendants()) do
+if part:IsA("BasePart") then
+part.Transparency = 1
+pcall(function()
+part.CollisionGroup = PLAYER_GROUP
+end)
+elseif part:IsA("Decal") then
+part.Transparency = 1
+elseif part:IsA("Accoutrement") or part:IsA("Accessory") then
+local handle = part:FindFirstChild("Handle")
+if handle and handle:IsA("BasePart") then
+handle.Transparency = 1
+pcall(function()
+handle.CollisionGroup = PLAYER_GROUP
+end)
+end
+end
+end
+
+local partPairs = {}
+local cloneParts = {}
+
+for _, object in ipairs(clone:GetDescendants()) do
+if object:IsA("Script") or object:IsA("LocalScript") or object:IsA("Motor6D") then
+object:Destroy()
+elseif object:IsA("BasePart") then
+object.CanCollide = false
+object.CanTouch = false
+object.CanQuery = false
+object.Massless = true
+object.Anchored = true
+
+pcall(function()
+object.CollisionGroup = CLONE_GROUP
+end)
+
+table.insert(cloneParts, object)
+
+if object.Name == "HumanoidRootPart" then
+object.Transparency = 1
+else
+local realPart = c:FindFirstChild(object.Name, true)
+if realPart and realPart:IsA("BasePart") then
+table.insert(partPairs, {
+real = realPart,
+clone = object
+})
+end
+end
+end
+end
+
+hrp0.Transparency = 1
+
+local ROLL_RADIUS = 2.5
+local rollRotation = CFrame.identity
+
+local diedConn
+diedConn = humanoid.Died:Connect(function()
+if clone and clone.Parent then
+clone:Destroy()
+end
+
+if diedConn then
+diedConn:Disconnect()
+end
+end)
+
+local hbConnection
+hbConnection = RunService.Heartbeat:Connect(function(dt)
+if not c or not c.Parent or not hrp0 or not hrp1 or not clone or not clone.Parent or humanoid.Health <= 0 then
+if clone and clone.Parent then
+clone:Destroy()
+end
+
+if hbConnection then
+hbConnection:Disconnect()
+end
+
+return
+end
+
+if camera and camera.CameraSubject ~= cloneHead then
+camera.CameraSubject = cloneHead
+end
+
+for _, part in ipairs(cloneParts) do
+part.CanCollide = false
+part.CanTouch = false
+part.CanQuery = false
+end
+
+local rootCF = hrp1.CFrame
+hrp0.CFrame = rootCF
+hrp0.AssemblyLinearVelocity = hrp1.AssemblyLinearVelocity
+
+local horizVel = Vector3.new(hrp1.AssemblyLinearVelocity.X, 0, hrp1.AssemblyLinearVelocity.Z)
+local speed = horizVel.Magnitude
+
+if speed > 0.05 and dt > 0 then
+local moveDir = horizVel.Unit
+local rollAxis = Vector3.yAxis:Cross(moveDir)
+
+if rollAxis.Magnitude > 1e-4 then
+rollAxis = rollAxis.Unit
+local distanceMoved = speed * dt
+local angle = distanceMoved / ROLL_RADIUS
+rollRotation = CFrame.fromAxisAngle(rollAxis, angle) * rollRotation
+end
+end
+
+local rolledCloneCF = CFrame.new(rootCF.Position) * rollRotation
+cloneRoot.CFrame = rolledCloneCF
+
+for _, pair in ipairs(partPairs) do
+local offsetFromRealRoot = rootCF:ToObjectSpace(pair.real.CFrame)
+pair.clone.CFrame = rolledCloneCF * offsetFromRealRoot
+end
+end)

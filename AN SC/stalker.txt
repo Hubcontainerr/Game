@@ -1,0 +1,517 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local PhysicsService = game:GetService("PhysicsService")
+local ContentProvider = game:GetService("ContentProvider")
+local UserInputService = game:GetService("UserInputService")
+local lp = Players.LocalPlayer
+local c = lp.Character or lp.CharacterAdded:Wait()
+if not c or not c.Parent then return end
+c.Archivable = true
+pcall(function()
+local oldClone = workspace:FindFirstChild("Scratch The Killer")
+if oldClone then oldClone:Destroy() end
+local oldNameClone = workspace:FindFirstChild(lp.Name .. "_Clone")
+if oldNameClone then oldNameClone:Destroy() end
+if lp:FindFirstChild("PlayerGui") then
+local oldSprint = lp.PlayerGui:FindFirstChild("SprintGui")
+if oldSprint then oldSprint:Destroy() end
+end
+end)
+local env = getgenv()
+if env.AnimSession and env.AnimSession.Stop then
+pcall(env.AnimSession.Stop)
+end
+env.AnimConfig = {
+Enabled = true,
+RollInterval = 1,
+AnimationId = "rbxassetid://118838856009328",
+MinTimestamps = 1,
+MaxTimestamps = 5,
+ChanceByCount = {
+[1] = 100,
+[2] = 100,
+[3] = 100,
+[4] = 100,
+[5] = 100
+},
+Timestamps = {
+6.91, 6.29, 6.74, 5.68, 6.12, 5.43, 4.74, 5.91, 4.38, 5.16,
+4.62, 3.97, 4.21, 3.54, 4.83, 3.18, 3.76, 2.94, 3.42, 2.61,
+2.87, 2.23, 2.49, 1.96, 2.14, 1.57, 1.82, 1.29, 1.64, 0.93,
+1.18, 0.57, 0.81, 0.24, 0.08
+},
+FrameDuration = 0.1
+}
+local animState = {
+Running = true,
+Playing = false,
+Track = nil,
+Character = nil
+}
+env.AnimSession = animState
+local function stopSession()
+if not animState.Running then return end
+animState.Running = false
+env.AnimConfig.Enabled = false
+if animState.Track then
+pcall(function() animState.Track:Stop(0) end)
+end
+if animState.DeathConnection then
+animState.DeathConnection:Disconnect()
+animState.DeathConnection = nil
+end
+if animState.CharacterRemovingConnection then
+animState.CharacterRemovingConnection:Disconnect()
+animState.CharacterRemovingConnection = nil
+end
+if animState.CharacterAddedConnection then
+animState.CharacterAddedConnection:Disconnect()
+animState.CharacterAddedConnection = nil
+end
+end
+animState.Stop = stopSession
+local function watchCharacter(character)
+if not animState.Running then return end
+animState.Character = character
+local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 10)
+if not animState.Running or lp.Character ~= character then return end
+if humanoid then
+if humanoid.Health <= 0 then
+stopSession()
+return
+end
+animState.DeathConnection = humanoid.Died:Connect(function()
+stopSession()
+end)
+end
+end
+animState.CharacterRemovingConnection = lp.CharacterRemoving:Connect(function(character)
+if character == animState.Character then
+stopSession()
+end
+end)
+animState.CharacterAddedConnection = lp.CharacterAdded:Connect(function(character)
+watchCharacter(character)
+end)
+if lp.Character then
+task.spawn(watchCharacter, lp.Character)
+end
+local function getAnimator()
+local char = lp.Character
+if not char then return end
+local hum = char:FindFirstChildOfClass("Humanoid")
+if not hum then return end
+return hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
+end
+local function shuffle(list)
+for i = #list, 2, -1 do
+local j = math.random(1, i)
+list[i], list[j] = list[j], list[i]
+end
+return list
+end
+local function playFrameSequence(timestamps)
+if not animState.Running or animState.Playing then return end
+local cfg = env.AnimConfig
+local animator = getAnimator()
+if not animState.Running or not animator then return end
+animState.Playing = true
+local anim = Instance.new("Animation")
+anim.AnimationId = cfg.AnimationId
+local track
+local success, err = pcall(function()
+pcall(function() ContentProvider:PreloadAsync({anim}) end)
+if not animState.Running then return end
+track = animator:LoadAnimation(anim)
+animState.Track = track
+if not animState.Running then return end
+track.Priority = Enum.AnimationPriority.Action4
+track.Looped = false
+track:Play(0, 1, 0)
+local startClock = os.clock()
+while animState.Running and track.Length <= 0 and os.clock() - startClock < 3 do
+task.wait()
+end
+if not animState.Running or not track.IsPlaying then return end
+for _, timestamp in ipairs(timestamps) do
+if not animState.Running then break end
+cfg = env.AnimConfig
+if not cfg.Enabled or not track.IsPlaying then break end
+timestamp = tonumber(timestamp)
+if timestamp then
+if track.Length > 0 then
+timestamp = math.clamp(timestamp, 0, math.min(7, track.Length - 0.03))
+else
+timestamp = math.clamp(timestamp, 0, 7)
+end
+track.TimePosition = timestamp
+track:AdjustSpeed(0)
+RunService.Heartbeat:Wait()
+if not animState.Running then break end
+task.wait(cfg.FrameDuration or 0.1)
+end
+end
+end)
+if track then
+pcall(function()
+track:Stop(0)
+track:Destroy()
+end)
+end
+if animState.Track == track then
+animState.Track = nil
+end
+anim:Destroy()
+animState.Playing = false
+if not success then
+warn("Animation error:", err)
+end
+end
+task.spawn(function()
+while animState.Running do
+local cfg = env.AnimConfig
+task.wait(math.max(0.05, tonumber(cfg.RollInterval) or 1))
+if not animState.Running then break end
+cfg = env.AnimConfig
+if cfg.Enabled and not animState.Playing then
+local pool = table.clone(cfg.Timestamps)
+local available = #pool
+if available > 0 then
+local minCount = math.clamp(math.floor(cfg.MinTimestamps or 1), 1, available)
+local maxCount = math.clamp(math.floor(cfg.MaxTimestamps or 5), minCount, available)
+local count = math.random(minCount, maxCount)
+local chance = cfg.ChanceByCount[count] or 0
+if math.random() * 100 < chance then
+shuffle(pool)
+local selected = {}
+for i = 1, count do
+selected[i] = pool[i]
+end
+task.spawn(playFrameSequence, selected)
+end
+end
+end
+end
+end)
+local PLAYER_GROUP = "Noli"
+local CLONE_GROUP = "Is GAY"
+pcall(function()
+PhysicsService:RegisterCollisionGroup(PLAYER_GROUP)
+PhysicsService:RegisterCollisionGroup(CLONE_GROUP)
+PhysicsService:CollisionGroupSetCollidable(PLAYER_GROUP, CLONE_GROUP, false)
+end)
+local hrp0 = c:WaitForChild("HumanoidRootPart")
+local humanoid = c:WaitForChild("Humanoid")
+local cloneAnimator = humanoid:FindFirstChildWhichIsA("Animator") or Instance.new("Animator", humanoid)
+local PriorityLayers = {
+Enum.AnimationPriority.Core,
+Enum.AnimationPriority.Idle,
+Enum.AnimationPriority.Movement,
+Enum.AnimationPriority.Action,
+Enum.AnimationPriority.Action2,
+Enum.AnimationPriority.Action3,
+Enum.AnimationPriority.Action4
+}
+local function SetLayer(track, layer)
+layer = math.clamp(layer, 1, #PriorityLayers)
+track.Priority = PriorityLayers[layer]
+end
+local function LoadTrack(id, layer)
+local anim = Instance.new("Animation")
+anim.AnimationId = "http://www.roblox.com/asset/?version=1&id=" .. id
+local track = cloneAnimator:LoadAnimation(anim)
+SetLayer(track, layer)
+track.Looped = true
+return track
+end
+local idleTrack1 = LoadTrack("135043025679916", 2)
+local idleTrack2 = LoadTrack("105921722", 3)
+local walkTrack1 = LoadTrack("180426354", 2)
+local walkTrack2 = LoadTrack("183294396", 3)
+local walkTrack3 = LoadTrack("180436334", 2)
+local jumpTrack = LoadTrack("248336294", 2)
+local function UpdateTrack(track, targetTimePos, active)
+if active then
+if not track.IsPlaying then
+track:Play(0.3)
+end
+track.TimePosition = targetTimePos
+track:AdjustSpeed(0)
+track:AdjustWeight(1, 0)
+else
+if track.IsPlaying then
+track:Stop(0.3)
+end
+end
+end
+local hrp1 = hrp0:Clone()
+c.Parent = nil
+hrp0.Parent = hrp1
+if hrp0:FindFirstChild("RootJoint") then
+hrp0.RootJoint.Part0 = nil
+end
+hrp1.Parent = c
+c.Parent = workspace
+local clone = c:Clone()
+c.Archivable = false
+clone.Name = "Scratch The Killer"
+clone.Parent = workspace
+local cloneRoot = clone:WaitForChild("HumanoidRootPart")
+local cloneHumanoid = clone:WaitForChild("Humanoid")
+cloneHumanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+cloneHumanoid.AutoRotate = false
+cloneHumanoid.PlatformStand = true
+local camera = workspace.CurrentCamera
+if camera then
+camera.CameraSubject = hrp1
+end
+for _, desc in ipairs(clone:GetDescendants()) do
+if desc:IsA("Accessory") or desc:IsA("Accoutrement") or desc:IsA("CharacterMesh") or desc:IsA("Clothing") then
+desc:Destroy()
+end
+end
+for _, part in ipairs(clone:GetDescendants()) do
+if part:IsA("BasePart") then
+part.Color = Color3.fromRGB(0, 0, 0)
+part.CastShadow = false
+elseif part:IsA("SpecialMesh") then
+part.VertexColor = Vector3.new(0, 0, 0)
+end
+end
+for _, part in ipairs(c:GetDescendants()) do
+if part:IsA("BasePart") then
+part.Transparency = 1
+pcall(function() part.CollisionGroup = PLAYER_GROUP end)
+elseif part:IsA("Decal") then
+part.Transparency = 1
+elseif part:IsA("Accoutrement") or part:IsA("Accessory") then
+local handle = part:FindFirstChild("Handle")
+if handle and handle:IsA("BasePart") then
+handle.Transparency = 1
+pcall(function() handle.CollisionGroup = PLAYER_GROUP end)
+end
+end
+end
+local partPairs = {}
+local cloneParts = {}
+for _, object in ipairs(clone:GetDescendants()) do
+if object:IsA("Script") or object:IsA("LocalScript") then
+object:Destroy()
+elseif object:IsA("Motor6D") then
+object:Destroy()
+elseif object:IsA("BasePart") then
+object.CanCollide = false
+object.CanTouch = false
+object.CanQuery = false
+object.Massless = true
+object.Anchored = true
+object.CastShadow = false
+pcall(function() object.CollisionGroup = CLONE_GROUP end)
+table.insert(cloneParts, object)
+if object.Name == "HumanoidRootPart" then
+object.Transparency = 1
+else
+object.Transparency = 0
+local realPart = c:FindFirstChild(object.Name, true)
+if realPart and realPart:IsA("BasePart") then
+table.insert(partPairs, {real = realPart, clone = object})
+end
+end
+elseif object:IsA("Decal") then
+object.Transparency = 0
+end
+end
+hrp0.Transparency = 1
+local accessoryConfigs = {
+{name = "Scratch", assetId = "95541515822773", targetLimb = "Head", pos = Vector3.new(0, 0, 0), rot = Vector3.new(0, 0, 0)}
+}
+local spawnedAccessories = {}
+for _, config in ipairs(accessoryConfigs) do
+task.spawn(function()
+local success, objects = pcall(function()
+return game:GetObjects("rbxassetid://" .. config.assetId)
+end)
+if success and #objects > 0 then
+local accModel = objects[1]
+accModel.Name = config.name
+accModel.Parent = workspace
+local handle = accModel:IsA("BasePart") and accModel or accModel:FindFirstChild("Handle") or accModel:FindFirstChildWhichIsA("BasePart", true)
+if handle then
+handle.Anchored = true
+handle.CanCollide = false
+handle.CanTouch = false
+handle.CanQuery = false
+handle.CastShadow = false
+pcall(function() handle.CollisionGroup = CLONE_GROUP end)
+local rotCF = CFrame.Angles(math.rad(config.rot.X), math.rad(config.rot.Y), math.rad(config.rot.Z))
+table.insert(spawnedAccessories, {model = accModel, part = handle, limbName = config.targetLimb, offset = CFrame.new(config.pos) * rotCF})
+else
+accModel:Destroy()
+end
+end
+end)
+end
+task.spawn(function()
+local success, objects = pcall(function()
+return game:GetObjects("rbxassetid://" .. config.assetId)
+end)
+if success and #objects > 0 then
+for _, obj in ipairs(objects) do
+if obj:IsA("Shirt") or obj:IsA("Clothing") then
+obj.Name = "Itsmao1's blood"
+obj.Parent = clone
+else
+local shirtObj = obj:FindFirstChildWhichIsA("Shirt", true) or obj:FindFirstChildWhichIsA("Clothing", true)
+if shirtObj then
+shirtObj.Name = "Itsmao1's blood"
+shirtObj.Parent = clone
+obj:Destroy()
+else
+obj:Destroy()
+end
+end
+end
+end
+end)
+local gui = Instance.new("ScreenGui")
+gui.Parent = lp:WaitForChild("PlayerGui")
+local cloneElevated = false
+local function toggleElevation()
+cloneElevated = not cloneElevated
+end
+local function GuiMove(name, position)
+local frame = Instance.new("TextButton")
+frame.Name = name
+frame.Size = UDim2.new(0, 50, 0, 50)
+frame.Position = position
+frame.BackgroundColor3 = Color3.new(0, 0, 0)
+frame.BorderSizePixel = 0
+frame.Text = ""
+frame.Parent = gui
+local text = Instance.new("TextLabel")
+text.Size = UDim2.new(1, 0, 1, 0)
+text.BackgroundTransparency = 1
+text.Text = name
+text.TextColor3 = Color3.new(1, 1, 1)
+text.Parent = frame
+if name == "C" then
+frame.MouseButton1Click:Connect(toggleElevation)
+end
+end
+GuiMove("C", UDim2.new(0, 800, 0, 0))
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+if not gameProcessed and input.KeyCode == Enum.KeyCode.C then
+toggleElevation()
+end
+end)
+lp.CharacterAdded:Connect(function(char)
+local hum = char:WaitForChild("Humanoid", 10)
+if hum then
+hum.Died:Connect(function()
+pcall(function() gui:Destroy() end)
+end)
+end
+end)
+if lp.Character then
+local hum = lp.Character:FindFirstChildOfClass("Humanoid")
+if hum then
+hum.Died:Connect(function()
+pcall(function() gui:Destroy() end)
+end)
+end
+end
+local diedConn
+diedConn = humanoid.Died:Connect(function()
+stopSession()
+pcall(function() gui:Destroy() end)
+if clone and clone.Parent then clone:Destroy() end
+for _, acc in ipairs(spawnedAccessories) do
+if acc.model and acc.model.Parent then acc.model:Destroy() end
+end
+if diedConn then diedConn:Disconnect() end
+end)
+local idleTime = 0
+local walkTime = 0
+local pose1 = CFrame.new(0.078000, -0.034000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000)
+local pose2 = CFrame.new(-0.093000, -0.034000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000)
+local walkPose1 = CFrame.new(0.000000, -0.104076, -0.081737, 0.994784, 0.000002, -0.102000, 0.045960, 0.892721, 0.448260, 0.091058, -0.450610, 0.888065)
+local walkPose2 = CFrame.new(0.000000, -0.104076, -0.081737, 0.988609, 0.000001, 0.150508, -0.067825, 0.892709, 0.445501, -0.134359, -0.450634, 0.882540)
+local jumpPose = CFrame.new(0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 0.985186, 0.171487, 0.000000, -0.171487, 0.985186)
+local currentPoseTarget = CFrame.new()
+local hbConnection
+hbConnection = RunService.Heartbeat:Connect(function(dt)
+if not c or not c.Parent or not hrp0 or not hrp1 or not clone or not clone.Parent or humanoid.Health <= 0 then
+stopSession()
+if clone and clone.Parent then clone:Destroy() end
+for _, acc in ipairs(spawnedAccessories) do
+if acc.model and acc.model.Parent then acc.model:Destroy() end
+end
+if hbConnection then hbConnection:Disconnect() end
+return
+end
+if camera and camera.CameraSubject ~= hrp1 then
+camera.CameraSubject = hrp1
+end
+for _, part in ipairs(cloneParts) do
+part.CanCollide = false
+part.CanTouch = false
+part.CanQuery = false
+part.CastShadow = false
+end
+local horizVelocity = Vector3.new(hrp1.AssemblyLinearVelocity.X, 0, hrp1.AssemblyLinearVelocity.Z).Magnitude
+local vertVelocity = hrp1.AssemblyLinearVelocity.Y
+local isMoving = humanoid.MoveDirection.Magnitude > 0 or horizVelocity > 0.5
+local isJumping = vertVelocity > 2 or humanoid:GetState() == Enum.HumanoidStateType.Jumping or humanoid:GetState() == Enum.HumanoidStateType.Freefall
+local targetPose = CFrame.new()
+if isJumping then
+targetPose = jumpPose
+UpdateTrack(jumpTrack, 0.1, true)
+UpdateTrack(walkTrack1, 0, false)
+UpdateTrack(walkTrack2, 0, false)
+UpdateTrack(walkTrack3, 0, false)
+UpdateTrack(idleTrack1, 0, false)
+UpdateTrack(idleTrack2, 0, false)
+elseif isMoving then
+UpdateTrack(jumpTrack, 0, false)
+walkTime = walkTime + (dt * math.pi * 1.5)
+local alphaWalk = (math.sin(walkTime) + 1) * 0.5
+targetPose = walkPose1:Lerp(walkPose2, alphaWalk)
+UpdateTrack(walkTrack1, 0.05 + (0.35 * alphaWalk), true)
+UpdateTrack(walkTrack2, 0.1 + (0.2 * alphaWalk), true)
+UpdateTrack(walkTrack3, 0.7 + (0.08 * alphaWalk), true)
+UpdateTrack(idleTrack1, 0, false)
+UpdateTrack(idleTrack2, 1.3, true)
+else
+UpdateTrack(jumpTrack, 0, false)
+idleTime = idleTime + (dt * math.pi * 0.9)
+local alphaPrimary = (math.sin(idleTime) + 1) * 0.5
+targetPose = pose1:Lerp(pose2, alphaPrimary)
+UpdateTrack(idleTrack1, 3.96 + (0.04 * alphaPrimary), true)
+UpdateTrack(idleTrack2, 1.0 + (1.0 * alphaPrimary), true)
+UpdateTrack(walkTrack1, 0, false)
+UpdateTrack(walkTrack2, 0, false)
+UpdateTrack(walkTrack3, 0, false)
+end
+currentPoseTarget = currentPoseTarget:Lerp(targetPose, math.clamp(dt * 12, 0, 1))
+local finalCFrame = hrp1.CFrame * currentPoseTarget
+if cloneElevated then
+finalCFrame = finalCFrame + Vector3.new(0, 1000000, 0)
+end
+hrp0.CFrame = finalCFrame
+hrp0.AssemblyLinearVelocity = hrp1.AssemblyLinearVelocity
+cloneRoot.CFrame = finalCFrame
+local realRootCFrame = hrp1.CFrame
+for _, pair in ipairs(partPairs) do
+local offsetFromRealRoot = realRootCFrame:ToObjectSpace(pair.real.CFrame)
+pair.clone.CFrame = finalCFrame * offsetFromRealRoot
+end
+for _, acc in ipairs(spawnedAccessories) do
+if acc.model and acc.model.Parent and acc.part then
+local limbPart = clone:FindFirstChild(acc.limbName)
+if limbPart and limbPart:IsA("BasePart") then
+local elevatedOffset = cloneElevated and Vector3.new(0, 1000000, 0) or Vector3.new()
+acc.part.CFrame = (limbPart.CFrame + elevatedOffset) * acc.offset
+end
+end
+end
+end)

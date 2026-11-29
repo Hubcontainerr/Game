@@ -1,0 +1,2518 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local PhysicsService = game:GetService("PhysicsService")
+local ContentProvider = game:GetService("ContentProvider")
+local UserInputService = game:GetService("UserInputService")
+local Debris = game:GetService("Debris")
+
+local lp = Players.LocalPlayer
+local charModel = lp.Character or lp.CharacterAdded:Wait()
+if not charModel or not charModel.Parent then return end
+
+charModel.Archivable = true
+
+pcall(function()
+	local oldClone = workspace:FindFirstChild(lp.Name .. "_Clone")
+	if oldClone and oldClone:IsA("Model") then
+		oldClone:Destroy()
+	end
+end)
+
+local PLAYER_GROUP = "Noli"
+local CLONE_GROUP = "Is GAY"
+
+pcall(function()
+	PhysicsService:RegisterCollisionGroup(PLAYER_GROUP)
+	PhysicsService:RegisterCollisionGroup(CLONE_GROUP)
+	PhysicsService:CollisionGroupSetCollidable(PLAYER_GROUP, CLONE_GROUP, false)
+end)
+
+local hrp0 = charModel:WaitForChild("HumanoidRootPart")
+local humanoid = charModel:WaitForChild("Humanoid")
+local torso = charModel:FindFirstChild("Torso")
+local animator = humanoid:FindFirstChildWhichIsA("Animator") or Instance.new("Animator", humanoid)
+
+local PLAYER_WALK_SPEED = 11
+local T_MOVE_WALK_SPEED = 5
+local F_MOVE_WALK_SPEED = 0
+local activeWalkSpeedOverride = nil
+humanoid.WalkSpeed = PLAYER_WALK_SPEED
+
+local hrp1 = hrp0:Clone()
+charModel.Parent = nil
+hrp0.Parent = hrp1
+if hrp0:FindFirstChild("RootJoint") then
+	hrp0.RootJoint.Part0 = nil
+end
+hrp1.Parent = charModel
+charModel.Parent = workspace
+
+local sourceAnimate = hrp1:FindFirstChild("Animate") or charModel:FindFirstChild("Animate")
+if sourceAnimate and (sourceAnimate:IsA("Script") or sourceAnimate:IsA("LocalScript")) then
+	sourceAnimate.Disabled = true
+	local clonedAnimate = sourceAnimate:Clone()
+	clonedAnimate.Parent = hrp0
+	clonedAnimate.Disabled = false
+end
+
+for _, part in ipairs(charModel:GetDescendants()) do
+	if part:IsA("BasePart") then
+		part.Transparency = 1
+		pcall(function() part.CollisionGroup = PLAYER_GROUP end)
+	elseif part:IsA("Decal") then
+		part.Transparency = 1
+	elseif part:IsA("Accoutrement") or part:IsA("Accessory") then
+		local handle = part:FindFirstChild("Handle")
+		if handle and handle:IsA("BasePart") then
+			handle.Transparency = 1
+			pcall(function() handle.CollisionGroup = PLAYER_GROUP end)
+		end
+	end
+end
+hrp0.Transparency = 1
+
+local cloneModel = Instance.new("Model")
+cloneModel.Name = lp.Name .. "_Clone"
+
+local cloneHumanoid = Instance.new("Humanoid")
+cloneHumanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+cloneHumanoid.AutoRotate = false
+cloneHumanoid.PlatformStand = true
+cloneHumanoid.WalkSpeed = PLAYER_WALK_SPEED
+cloneHumanoid.Parent = cloneModel
+
+local whiteColor = Color3.fromRGB(255, 255, 255)
+local blackColor = Color3.fromRGB(0, 0, 0)
+
+local limbSpecs = {
+	{ name = "HumanoidRootPart", size = Vector3.new(2, 2, 1), color = blackColor, transparency = 1 },
+	{ name = "Head", size = Vector3.new(2, 1, 1), color = whiteColor, transparency = 0 },
+	{ name = "Torso", size = Vector3.new(2, 2, 1), color = blackColor, transparency = 0 },
+	{ name = "Left Arm", size = Vector3.new(1, 2, 1), color = blackColor, transparency = 0 },
+	{ name = "Right Arm", size = Vector3.new(1, 2, 1), color = blackColor, transparency = 0 },
+	{ name = "Left Leg", size = Vector3.new(1, 2, 1), color = blackColor, transparency = 0 },
+	{ name = "Right Leg", size = Vector3.new(1, 2, 1), color = blackColor, transparency = 0 }
+}
+
+local cloneParts = {}
+local partPairs = {}
+
+for _, spec in ipairs(limbSpecs) do
+	local part = Instance.new("Part")
+	part.Name = spec.name
+	part.Size = spec.size
+	part.Color = spec.color
+	part.Transparency = spec.transparency
+	part.Material = Enum.Material.SmoothPlastic
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	part.Massless = true
+	part.Anchored = true
+	pcall(function() part.CollisionGroup = CLONE_GROUP end)
+	part.Parent = cloneModel
+	table.insert(cloneParts, part)
+
+	if spec.name == "Head" then
+		local headMesh = Instance.new("SpecialMesh")
+		headMesh.MeshType = Enum.MeshType.Head
+		headMesh.Scale = Vector3.new(1.25, 1.25, 1.25)
+		headMesh.Parent = part
+	end
+
+	if spec.name ~= "HumanoidRootPart" then
+		local realPart = charModel:FindFirstChild(spec.name, true)
+		if realPart and realPart:IsA("BasePart") then
+			table.insert(partPairs, { name = spec.name, real = realPart, clone = part })
+		end
+	end
+end
+
+local cloneRoot = cloneModel:WaitForChild("HumanoidRootPart")
+local cloneHead = cloneModel:WaitForChild("Head")
+cloneModel.PrimaryPart = cloneRoot
+cloneModel.Parent = workspace
+charModel.Archivable = false
+
+local hrp1Head = hrp1:FindFirstChild("Head") or charModel:FindFirstChild("Head") or hrp1
+
+local camera = workspace.CurrentCamera
+if camera and hrp1Head then
+	camera.CameraSubject = hrp1Head
+end
+
+local destroyedFlag = false
+
+local function Cso(ID, PARENT, VOLUME, PITCH)
+	local NSound = Instance.new("Sound", PARENT or workspace)
+	NSound.Volume = VOLUME
+	NSound.Pitch = PITCH
+	NSound.SoundId = "http://www.roblox.com/asset/?id=" .. tostring(ID)
+	NSound:Play()
+	Debris:AddItem(NSound, 10)
+	return NSound
+end
+
+local function getEffectiveWalkSpeed()
+	if activeWalkSpeedOverride ~= nil then
+		return activeWalkSpeedOverride
+	end
+	return PLAYER_WALK_SPEED
+end
+
+local function applyWalkSpeed(speed)
+	if humanoid and humanoid.Parent and humanoid.WalkSpeed ~= speed then
+		humanoid.WalkSpeed = speed
+	end
+	if cloneHumanoid and cloneHumanoid.Parent and cloneHumanoid.WalkSpeed ~= speed then
+		cloneHumanoid.WalkSpeed = speed
+	end
+end
+
+local function setMoveWalkSpeedOverride(speed)
+	activeWalkSpeedOverride = speed
+	applyWalkSpeed(getEffectiveWalkSpeed())
+end
+
+local function clearMoveWalkSpeedOverride()
+	activeWalkSpeedOverride = nil
+	applyWalkSpeed(PLAYER_WALK_SPEED)
+end
+
+local accessoryConfigs = {
+	{ name = "Noli's hat", assetId = "118446997020160", targetLimb = "Head", pos = Vector3.new(0, 0.8, -0.1), rot = Vector3.new(0, 180, 0) },
+	{ name = "shades", assetId = "14592113845", targetLimb = "Head", pos = Vector3.new(0, 0.4, -0.65), rot = Vector3.new(0, 180, 0) },
+	{ name = "Noli's Source Of Information", assetId = "18224408673", targetLimb = "Head", pos = Vector3.new(0, 0.35, 0), rot = Vector3.new(0, 0, 0) }
+}
+
+local spawnedAccessories = {}
+
+for _, config in ipairs(accessoryConfigs) do
+	local rotCF = CFrame.Angles(math.rad(config.rot.X), math.rad(config.rot.Y), math.rad(config.rot.Z))
+	local offset = CFrame.new(config.pos) * rotCF
+
+	task.spawn(function()
+		local success, objects = pcall(function()
+			return game:GetObjects("rbxassetid://" .. config.assetId)
+		end)
+		if destroyedFlag or not success or not objects or #objects == 0 then
+			if objects then
+				for _, obj in ipairs(objects) do
+					if obj and obj.Destroy then obj:Destroy() end
+				end
+			end
+			return
+		end
+
+		local accModel = objects[1]
+		accModel.Name = config.name
+		local limbPart = cloneModel:FindFirstChild(config.targetLimb)
+		accModel.Parent = limbPart or cloneModel
+
+		local handle = accModel:IsA("BasePart") and accModel or accModel:FindFirstChild("Handle") or accModel:FindFirstChildWhichIsA("BasePart", true)
+		if handle then
+			for _, part in ipairs(accModel:IsA("BasePart") and { accModel } or accModel:GetDescendants()) do
+				if part:IsA("BasePart") then
+					part.Anchored = true
+					part.CanCollide = false
+					part.CanTouch = false
+					part.CanQuery = false
+					part.Massless = true
+					pcall(function() part.CollisionGroup = CLONE_GROUP end)
+				end
+			end
+
+			table.insert(spawnedAccessories, {
+				model = accModel,
+				part = handle,
+				limbName = config.targetLimb,
+				offset = offset
+			})
+		else
+			accModel:Destroy()
+		end
+	end)
+end
+
+local function cleanupAccessories()
+	for _, acc in ipairs(spawnedAccessories) do
+		if acc.model and acc.model.Parent then
+			acc.model:Destroy()
+		end
+	end
+	spawnedAccessories = {}
+end
+
+local moveGui = Instance.new("ScreenGui")
+moveGui.Name = "gale-fighter"
+moveGui.ResetOnSpawn = false
+moveGui.Parent = lp:WaitForChild("PlayerGui")
+
+local moveFrames = {}
+
+local function GuiMove(name, position)
+	local frame = Instance.new("Frame")
+	frame.Name = name
+	frame.Size = UDim2.new(0, 50, 0, 50)
+	frame.Position = position
+	frame.BackgroundColor3 = Color3.new(0, 0, 0)
+	frame.BorderSizePixel = 0
+	frame.Parent = moveGui
+
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.new(1, 0, 1, 0)
+	text.BackgroundTransparency = 1
+	text.Text = name
+	text.TextColor3 = Color3.new(1, 1, 1)
+	text.Parent = frame
+
+	moveFrames[name] = frame
+	return frame
+end
+
+GuiMove("R", UDim2.new(0, 800, 0, 0))
+GuiMove("T", UDim2.new(0, 800, 0, 51))
+GuiMove("F", UDim2.new(0, 800, 0, 102))
+GuiMove("B", UDim2.new(0, 800, 0, 153))
+
+local function cleanupMoveGui()
+	if moveGui and moveGui.Parent then
+		moveGui:Destroy()
+	end
+end
+
+local Player_Size = 1
+local sine = 0
+local bMoveStage = 0
+local B_COMBO_RESET_DELAY = 1
+local bComboIdleTimer = 0
+local bMoveRunning = false
+local rMoveRunning = false
+local tMoveRunning = false
+local fMoveRunning = false
+local MOVE_BLEND_TIME = 0.25
+local F_MOVE_DURATION = 1.3
+local F_MOVE_TARGET_CF = CFrame.new(0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000)
+local hrpOffset = CFrame.new()
+
+local function getFBobOffset()
+	local bobY = -0.1 + 0.1 * Player_Size * math.cos(sine / 12)
+	return CFrame.new(0, bobY, 0)
+end
+
+local B4_VELO_DELAY = 0
+local B4_VELO_LIFETIME = 0.7
+local B4_VELO_VELOCITY = Vector3.new(0, 0, 0)
+local B4_VELO_P = 8000
+local B4_VELO_MAX_FORCE = Vector3.new(math.huge, math.huge, math.huge)
+
+local activeMoveVelocity = nil
+
+local function clearMoveVelocity()
+	if activeMoveVelocity then
+		pcall(function()
+			activeMoveVelocity:Destroy()
+		end)
+		activeMoveVelocity = nil
+	end
+end
+
+local function scheduleMoveVelocity(delaySec, lifetimeSec, velocityVec, power, maxForceVec, isValidFn)
+	task.delay(delaySec, function()
+		if destroyedFlag or not isValidFn() then return end
+		local root = hrp1 or hrp0
+		if not root or not root.Parent then return end
+		clearMoveVelocity()
+		local velo = Instance.new("BodyVelocity")
+		velo.Velocity = velocityVec
+		velo.P = power
+		velo.MaxForce = maxForceVec
+		velo.Parent = root
+		activeMoveVelocity = velo
+		Debris:AddItem(velo, lifetimeSec)
+		task.delay(lifetimeSec, function()
+			if activeMoveVelocity == velo then
+				activeMoveVelocity = nil
+			end
+		end)
+	end)
+end
+
+-- NPC-only gradual damage + guaranteed kill when the move finishes
+local GRADUAL_DAMAGE_PER_TICK = 8
+local GRADUAL_DAMAGE_INTERVAL = 0.25
+
+local function isNpcHumanoid(targetHum)
+	if not targetHum or not targetHum.Parent then return false end
+	if targetHum == humanoid or targetHum == cloneHumanoid then return false end
+	local model = targetHum:FindFirstAncestorOfClass("Model") or targetHum.Parent
+	if not model or model == charModel or model == cloneModel then return false end
+	if Players:GetPlayerFromCharacter(model) ~= nil then
+		return false
+	end
+	return true
+end
+
+local function createNpcKillTracker(isMoveActiveFn)
+	local trackedNpcs = {}
+	local finishersRan = false
+
+	local function registerNpc(targetHum)
+		if not isNpcHumanoid(targetHum) then return end
+		if trackedNpcs[targetHum] then return end
+		trackedNpcs[targetHum] = {
+			hum = targetHum,
+			model = targetHum:FindFirstAncestorOfClass("Model") or targetHum.Parent,
+			dotActive = true,
+		}
+		task.spawn(function()
+			while not destroyedFlag and isMoveActiveFn() and trackedNpcs[targetHum] and trackedNpcs[targetHum].dotActive do
+				if not targetHum or not targetHum.Parent or targetHum.Health <= 0 then
+					break
+				end
+				pcall(function()
+					targetHum:TakeDamage(GRADUAL_DAMAGE_PER_TICK)
+				end)
+				local elapsed = 0
+				while elapsed < GRADUAL_DAMAGE_INTERVAL and not destroyedFlag and isMoveActiveFn() and trackedNpcs[targetHum] and trackedNpcs[targetHum].dotActive do
+					elapsed = elapsed + RunService.Heartbeat:Wait()
+				end
+			end
+		end)
+	end
+
+	local function executeGuaranteedKills()
+		if finishersRan then return end
+		finishersRan = true
+		for targetHum, entry in pairs(trackedNpcs) do
+			entry.dotActive = false
+			if targetHum and targetHum.Parent and isNpcHumanoid(targetHum) and targetHum.Health > 0 then
+				pcall(function()
+					targetHum.Health = 0
+				end)
+				pcall(function()
+					targetHum:TakeDamage(math.max(targetHum.MaxHealth, 1e6))
+				end)
+			end
+			trackedNpcs[targetHum] = nil
+		end
+	end
+
+	local function cancelWithoutKill()
+		finishersRan = true
+		for targetHum, entry in pairs(trackedNpcs) do
+			entry.dotActive = false
+			trackedNpcs[targetHum] = nil
+		end
+	end
+
+	return {
+		register = registerNpc,
+		finishKill = executeGuaranteedKills,
+		cancel = cancelWithoutKill,
+	}
+end
+
+local LIME_GREEN_COLOR = Color3.fromRGB(0, 255, 0)
+local REALLY_RED_COLOR = Color3.fromRGB(255, 0, 0)
+local WHITE_EFFECT_COLOR = Color3.fromRGB(255, 255, 255)
+
+local function resolveEffectColor(colorInput)
+	if typeof(colorInput) == "Color3" then
+		return colorInput
+	end
+	if typeof(colorInput) == "BrickColor" then
+		if colorInput.Name == "Lime green" or colorInput.Name == "Lime Green" then
+			return LIME_GREEN_COLOR
+		elseif colorInput.Name == "Really red" or colorInput.Name == "Really Red" then
+			return REALLY_RED_COLOR
+		elseif colorInput.Name == "White" then
+			return WHITE_EFFECT_COLOR
+		end
+		return colorInput.Color
+	end
+	local str = string.lower(tostring(colorInput or ""))
+	if str == "lime green" then
+		return LIME_GREEN_COLOR
+	elseif str == "really red" then
+		return REALLY_RED_COLOR
+	elseif str == "white" then
+		return WHITE_EFFECT_COLOR
+	end
+	local ok, bc = pcall(function()
+		return BrickColor.new(tostring(colorInput))
+	end)
+	if ok and bc then
+		return bc.Color
+	end
+	return WHITE_EFFECT_COLOR
+end
+
+local function removeEffectOutlines(part)
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.LeftSurface = Enum.SurfaceType.Smooth
+	part.RightSurface = Enum.SurfaceType.Smooth
+	part.FrontSurface = Enum.SurfaceType.Smooth
+	part.BackSurface = Enum.SurfaceType.Smooth
+end
+
+local function createEffectPart(Parent, Material, Reflectance, Transparency, colorInput, Name, Size, bucketParts)
+	local part = Instance.new("Part")
+	part.Reflectance = Reflectance or 0
+	part.Transparency = Transparency or 0
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	part.Locked = true
+	part.Color = resolveEffectColor(colorInput)
+	part.Name = Name or "Effect"
+	part.Size = Size or Vector3.new(0.2, 0.2, 0.2)
+	part.Material = typeof(Material) == "EnumItem" and Material or Enum.Material.Neon
+	removeEffectOutlines(part)
+	part.Parent = Parent or workspace
+	if bucketParts then
+		table.insert(bucketParts, part)
+	end
+	return part
+end
+
+local function createEffectMesh(Mesh, Part, MeshType, MeshId, OffSet, Scale)
+	local msh = Instance.new(Mesh)
+	msh.Offset = OffSet or Vector3.new(0, 0, 0)
+	msh.Scale = Scale or Vector3.new(1, 1, 1)
+	if Mesh == "SpecialMesh" then
+		if typeof(MeshType) == "EnumItem" then
+			msh.MeshType = MeshType
+		elseif type(MeshType) == "string" and MeshType ~= "" then
+			local enumVal = Enum.MeshType:FromName(MeshType)
+			if enumVal then
+				msh.MeshType = enumVal
+			end
+		end
+		if MeshId and tostring(MeshId) ~= "" then
+			msh.MeshId = tostring(MeshId)
+		end
+	end
+	msh.Parent = Part
+	return msh
+end
+
+local function stepEffectLoop(num)
+	if num == 0 or num == nil then
+		RunService.Heartbeat:Wait()
+	else
+		for _ = 0, num do
+			RunService.Heartbeat:Wait()
+		end
+	end
+end
+
+local function spawnBlockEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime, Type, bucketEffects, bucketParts)
+	local prt = createEffectPart(workspace, Enum.Material.Neon, 0, 0, colorInput, "Effect", Vector3.new(0.2, 0.2, 0.2), bucketParts)
+	prt.Anchored = true
+	prt.CFrame = cframe
+	local msh = createEffectMesh("BlockMesh", prt, "", "", Vector3.new(0, 0, 0), Vector3.new(x1, y1, z1))
+	Debris:AddItem(prt, 10)
+	table.insert(bucketEffects, {prt, Type == 2 and "Block2" or "Block1", delayTime, x3, y3, z3, msh})
+end
+
+local function spawnSphereEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime, bucketEffects, bucketParts)
+	local prt = createEffectPart(workspace, Enum.Material.Neon, 0, 0, colorInput, "Effect", Vector3.new(0.2, 0.2, 0.2), bucketParts)
+	prt.Anchored = true
+	prt.CFrame = cframe
+	local msh = createEffectMesh("SpecialMesh", prt, Enum.MeshType.Sphere, "", Vector3.new(0, 0, 0), Vector3.new(x1, y1, z1))
+	Debris:AddItem(prt, 10)
+	table.insert(bucketEffects, {prt, "Cylinder", delayTime, x3, y3, z3, msh})
+end
+
+local function spawnRingEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime, bucketParts)
+	local prt = createEffectPart(workspace, Enum.Material.Neon, 0, 0, colorInput, "Effect", Vector3.new(0.5, 0.5, 0.5), bucketParts)
+	prt.Anchored = true
+	prt.CFrame = cframe
+	local msh = createEffectMesh("SpecialMesh", prt, Enum.MeshType.FileMesh, "http://www.roblox.com/asset/?id=3270017", Vector3.new(0, 0, 0), Vector3.new(x1, y1, z1))
+	Debris:AddItem(prt, 2)
+	task.spawn(function()
+		local stepDelay = math.max(0.01, delayTime or 0.06)
+		for i = 0, 1, stepDelay do
+			if destroyedFlag or not prt.Parent then break end
+			stepEffectLoop()
+			prt.Transparency = math.clamp(i, 0, 1)
+			msh.Scale = msh.Scale + Vector3.new(x3, y3, z3)
+		end
+		if prt and prt.Parent then
+			prt:Destroy()
+		end
+	end)
+end
+
+local function spawnSpecialEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime, bucketEffects, bucketParts)
+	local prt = createEffectPart(workspace, Enum.Material.Neon, 0, 0, colorInput, "Effect", Vector3.new(0.2, 0.2, 0.2), bucketParts)
+	prt.Anchored = true
+	prt.CFrame = cframe
+	local msh = createEffectMesh("SpecialMesh", prt, "FileMesh", "rbxassetid://24388358", Vector3.new(0, 0, 0), Vector3.new(x1, y1, z1))
+	Debris:AddItem(prt, 10)
+	table.insert(bucketEffects, {prt, "Cylinder", delayTime, x3, y3, z3, msh})
+end
+
+local function spawnWaveEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime, bucketEffects, bucketParts)
+	local prt = createEffectPart(workspace, Enum.Material.Neon, 0, 0, colorInput, "Effect", Vector3.new(0.2, 0.2, 0.2), bucketParts)
+	prt.Anchored = true
+	prt.CFrame = cframe
+	local msh = createEffectMesh("SpecialMesh", prt, "FileMesh", "rbxassetid://20329976", Vector3.new(0, 0, 0), Vector3.new(x1, y1, z1))
+	Debris:AddItem(prt, 10)
+	table.insert(bucketEffects, {prt, "Cylinder", delayTime, x3, y3, z3, msh})
+end
+
+local function playEffectSound(id, par, vol, pit)
+	task.spawn(function()
+		local sou = Instance.new("Sound", par or workspace)
+		sou.Volume = vol
+		sou.Pitch = pit or 1
+		sou.SoundId = id
+		sou:Play()
+		Debris:AddItem(sou, 8)
+	end)
+end
+
+local function startBucketAnimator(getActiveFn, bucketEffects)
+	task.spawn(function()
+		while not destroyedFlag and getActiveFn() do
+			stepEffectLoop()
+			for e = #bucketEffects, 1, -1 do
+				local Thing = bucketEffects[e]
+				if Thing and Thing[1] and Thing[1].Parent then
+					if Thing[1].Transparency < 1 then
+						if Thing[2] == "Block1" then
+							Thing[1].CFrame = Thing[1].CFrame * CFrame.fromEulerAnglesXYZ(math.random(-50, 50), math.random(-50, 50), math.random(-50, 50))
+							Thing[7].Scale = Thing[7].Scale + Vector3.new(Thing[4], Thing[5], Thing[6])
+							Thing[1].Transparency = math.clamp(Thing[1].Transparency + Thing[3], 0, 1)
+						elseif Thing[2] == "Block2" then
+							Thing[7].Scale = Thing[7].Scale + Vector3.new(Thing[4], Thing[5], Thing[6])
+							Thing[1].Transparency = math.clamp(Thing[1].Transparency + Thing[3], 0, 1)
+						elseif Thing[2] == "Cylinder" then
+							Thing[7].Scale = Thing[7].Scale + Vector3.new(Thing[4], Thing[5], Thing[6])
+							Thing[1].Transparency = math.clamp(Thing[1].Transparency + Thing[3], 0, 1)
+						end
+					else
+						Thing[1]:Destroy()
+						table.remove(bucketEffects, e)
+					end
+				else
+					table.remove(bucketEffects, e)
+				end
+			end
+		end
+	end)
+end
+
+local bMoveRunId = 0
+local bAttackDebounce = false
+local bEffects = {}
+local bEffectParts = {}
+local activeBKillTracker = nil
+
+local function clearBMoveEffects()
+	for _, p in ipairs(bEffectParts) do
+		if p and p.Parent then
+			pcall(function() p:Destroy() end)
+		end
+	end
+	bEffectParts = {}
+	bEffects = {}
+	bAttackDebounce = false
+	if humanoid and humanoid.Parent then
+		humanoid.CameraOffset = Vector3.new(0, 0, 0)
+	end
+end
+
+local function runBStageEffects(stageIndex, runId, killTracker)
+	local root = hrp1 or hrp0
+	local ra = charModel:FindFirstChild("Right Arm") or cloneModel:FindFirstChild("Right Arm") or root
+	local la = charModel:FindFirstChild("Left Arm") or cloneModel:FindFirstChild("Left Arm") or root
+	local rl = cloneModel:FindFirstChild("Right Leg") or charModel:FindFirstChild("Right Leg") or root
+	local ll = cloneModel:FindFirstChild("Left Leg") or charModel:FindFirstChild("Left Leg") or root
+	if not root or not root.Parent then return end
+
+	local function isValid()
+		return not destroyedFlag and bMoveRunning and bMoveRunId == runId and bMoveStage == stageIndex
+	end
+
+	startBucketAnimator(isValid, bEffects)
+
+	if stageIndex == 1 then
+		for _ = 0, 1.35, 0.1 do
+			if not isValid() then break end
+			stepEffectLoop()
+		end
+		if not isValid() then return end
+
+		playEffectSound("http://roblox.com/asset/?id=1340545854", ra, 1, math.random(7, 10) / 10)
+
+		local con5 = ra.Touched:Connect(function(hit)
+			if not isValid() then return end
+			local targetHum = hit.Parent and hit.Parent:FindFirstChildOfClass("Humanoid")
+			if targetHum and not bAttackDebounce then
+				bAttackDebounce = true
+				if killTracker then
+					killTracker.register(targetHum)
+				end
+				playEffectSound("http://roblox.com/asset/?id=636494529", ra, 2, 1)
+				spawnRingEffect(WHITE_EFFECT_COLOR, ra.CFrame * CFrame.new(0, -1, 0) * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 0.2, 2, 0.2, 0.06, bEffectParts)
+				spawnRingEffect(WHITE_EFFECT_COLOR, ra.CFrame * CFrame.new(0, -1, 0) * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 0.2, 2, 0.2, 0.06, bEffectParts)
+				spawnSphereEffect(WHITE_EFFECT_COLOR, ra.CFrame * CFrame.new(0, -1, 0) * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 3, 3, 3, 0.06, bEffects, bEffectParts)
+				task.spawn(function()
+					for _ = 0, 1, 0.1 do
+						stepEffectLoop()
+						if not isValid() then break end
+						humanoid.CameraOffset = humanoid.CameraOffset:Lerp(Vector3.new(math.random(-0.35 * 1.8, 0.35 * 1.8), math.random(-0.35 * 1.8, 0.35 * 1.8), math.random(-0.35 * 1.8, 0.35 * 1.8)), 0.24)
+					end
+				end)
+				task.wait(0.34)
+				bAttackDebounce = false
+			end
+		end)
+
+		for _ = 0, 1.12, 0.1 do
+			if not isValid() then break end
+			stepEffectLoop()
+		end
+
+		con5:Disconnect()
+		if humanoid and humanoid.Parent then
+			humanoid.CameraOffset = Vector3.new(0, 0, 0)
+		end
+
+	elseif stageIndex == 2 then
+		for _ = 0, 1.35, 0.1 do
+			if not isValid() then break end
+			stepEffectLoop()
+		end
+		if not isValid() then return end
+
+		playEffectSound("http://roblox.com/asset/?id=1340545854", la, 1, math.random(7, 10) / 10)
+
+		local con5 = la.Touched:Connect(function(hit)
+			if not isValid() then return end
+			local targetHum = hit.Parent and hit.Parent:FindFirstChildOfClass("Humanoid")
+			if targetHum and not bAttackDebounce then
+				bAttackDebounce = true
+				if killTracker then
+					killTracker.register(targetHum)
+				end
+				playEffectSound("http://roblox.com/asset/?id=636494529", la, 2, 1)
+				spawnRingEffect(WHITE_EFFECT_COLOR, la.CFrame * CFrame.new(0, -1, 0) * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 0.2, 2, 0.2, 0.06, bEffectParts)
+				spawnRingEffect(WHITE_EFFECT_COLOR, la.CFrame * CFrame.new(0, -1, 0) * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 0.2, 2, 0.2, 0.06, bEffectParts)
+				spawnSphereEffect(WHITE_EFFECT_COLOR, la.CFrame * CFrame.new(0, -1, 0) * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 3, 3, 3, 0.06, bEffects, bEffectParts)
+				task.spawn(function()
+					for _ = 0, 1, 0.1 do
+						stepEffectLoop()
+						if not isValid() then break end
+						humanoid.CameraOffset = humanoid.CameraOffset:Lerp(Vector3.new(math.random(-0.35 * 1.8, 0.35 * 1.8), math.random(-0.35 * 1.8, 0.35 * 1.8), math.random(-0.35 * 1.8, 0.35 * 1.8)), 0.24)
+					end
+				end)
+				task.wait(0.34)
+				bAttackDebounce = false
+			end
+		end)
+
+		for _ = 0, 1.12, 0.1 do
+			if not isValid() then break end
+			stepEffectLoop()
+		end
+
+		con5:Disconnect()
+		if humanoid and humanoid.Parent then
+			humanoid.CameraOffset = Vector3.new(0, 0, 0)
+		end
+
+	elseif stageIndex == 3 then
+		for _ = 0, 1.14, 0.1 do
+			if not isValid() then break end
+			stepEffectLoop()
+		end
+		if not isValid() then return end
+
+		local con5 = humanoid.Touched:Connect(function(hit)
+			if not isValid() then return end
+			local targetHum = hit.Parent and hit.Parent:FindFirstChildOfClass("Humanoid")
+			if targetHum and not bAttackDebounce then
+				bAttackDebounce = true
+				if killTracker then
+					killTracker.register(targetHum)
+				end
+				playEffectSound("http://roblox.com/asset/?id=636494529", ll, 2, 1)
+				spawnRingEffect(WHITE_EFFECT_COLOR, ll.CFrame * CFrame.new(0, -1, 0) * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 0.2, 2, 0.2, 0.06, bEffectParts)
+				spawnRingEffect(WHITE_EFFECT_COLOR, ll.CFrame * CFrame.new(0, -1, 0) * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 0.2, 2, 0.2, 0.06, bEffectParts)
+				spawnSphereEffect(WHITE_EFFECT_COLOR, ll.CFrame * CFrame.new(0, -1, 0) * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 3, 3, 3, 0.06, bEffects, bEffectParts)
+				task.spawn(function()
+					for _ = 0, 1, 0.1 do
+						stepEffectLoop()
+						if not isValid() then break end
+						humanoid.CameraOffset = humanoid.CameraOffset:Lerp(Vector3.new(math.random(-0.35 * 1.8, 0.35 * 1.8), math.random(-0.35 * 1.8, 0.35 * 1.8), math.random(-0.35 * 1.8, 0.35 * 1.8)), 0.24)
+					end
+				end)
+				task.wait(0.34)
+				bAttackDebounce = false
+			end
+		end)
+
+		playEffectSound("http://www.roblox.com/asset/?id=158475221", rl, 1, 1.3)
+		for _ = 0, 9.14, 0.3 do
+			if not isValid() then break end
+			stepEffectLoop()
+			spawnBlockEffect(WHITE_EFFECT_COLOR, ll.CFrame * CFrame.new(0, -1, 0), 2, 2, 2, 2.3333333333333335, 2.3333333333333335, 2.3333333333333335, 0.05, nil, bEffects, bEffectParts)
+		end
+
+		con5:Disconnect()
+		if humanoid and humanoid.Parent then
+			humanoid.CameraOffset = Vector3.new(0, 0, 0)
+		end
+
+	elseif stageIndex == 4 then
+		playEffectSound("http://www.roblox.com/asset/?id=1452040709", rl, 3, 1)
+		spawnWaveEffect(WHITE_EFFECT_COLOR, root.CFrame * CFrame.new(0, -1, 0) * CFrame.fromEulerAnglesXYZ(0, math.random(-50, 50), 0), 1, 1, 1, 1, 0.5, 1, 0.05, bEffects, bEffectParts)
+
+		for _ = 0, 5.14, 0.1 do
+			if not isValid() then break end
+			stepEffectLoop()
+			spawnSphereEffect(WHITE_EFFECT_COLOR, rl.CFrame * CFrame.Angles(math.random(-50, 50), math.random(-50, 50), math.random(-50, 50)), 1, 5, 1, 0.05, 4, 0.05, 0.03, bEffects, bEffectParts)
+		end
+		if not isValid() then return end
+
+		playEffectSound("http://www.roblox.com/asset/?id=158475221", rl, 1, 1.3)
+
+		clearMoveVelocity()
+		local velo = Instance.new("BodyVelocity")
+		velo.Velocity = Vector3.new(0, 25, 0)
+		velo.P = 8000
+		velo.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+		velo.Parent = root
+		activeMoveVelocity = velo
+		Debris:AddItem(velo, 1.24)
+		task.delay(1.24, function()
+			if activeMoveVelocity == velo then
+				activeMoveVelocity = nil
+			end
+		end)
+
+		local con5 = humanoid.Touched:Connect(function(hit)
+			if not isValid() then return end
+			local targetHum = hit.Parent and hit.Parent:FindFirstChildOfClass("Humanoid")
+			local targetHead = hit.Parent and hit.Parent:FindFirstChild("Head")
+			if targetHum and not bAttackDebounce then
+				bAttackDebounce = true
+				if killTracker then
+					killTracker.register(targetHum)
+				end
+				if targetHead then
+					task.spawn(function()
+						for _ = 0, 1.5, 0.1 do
+							stepEffectLoop()
+							if not isValid() then break end
+							targetHead.CFrame = root.CFrame * CFrame.new(0, 1.6, -1.8)
+						end
+					end)
+				end
+				playEffectSound("http://roblox.com/asset/?id=636494529", rl, 2, 1)
+				spawnRingEffect(WHITE_EFFECT_COLOR, rl.CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 0.2, 2, 0.2, 0.06, bEffectParts)
+				spawnRingEffect(WHITE_EFFECT_COLOR, rl.CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 0.2, 2, 0.2, 0.06, bEffectParts)
+				spawnSphereEffect(WHITE_EFFECT_COLOR, rl.CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 3, 3, 3, 0.06, bEffects, bEffectParts)
+				task.spawn(function()
+					for _ = 0, 1, 0.1 do
+						stepEffectLoop()
+						if not isValid() then break end
+						humanoid.CameraOffset = humanoid.CameraOffset:Lerp(Vector3.new(math.random(-0.75 * 1.8, 0.75 * 1.8), math.random(-0.75 * 1.8, 0.75 * 1.8), math.random(-0.75 * 1.8, 0.75 * 1.8)), 0.44)
+					end
+				end)
+				task.wait(0.14)
+				bAttackDebounce = false
+			end
+		end)
+
+		for _ = 0, 5.11, 0.15 do
+			if not isValid() then break end
+			stepEffectLoop()
+			spawnBlockEffect(WHITE_EFFECT_COLOR, rl.CFrame * CFrame.new(0, -1, 0), 2, 2, 2, 2.3333333333333335, 2.3333333333333335, 2.3333333333333335, 0.05, nil, bEffects, bEffectParts)
+		end
+
+		con5:Disconnect()
+		if humanoid and humanoid.Parent then
+			humanoid.CameraOffset = Vector3.new(0, 0, 0)
+		end
+	end
+end
+
+local rMoveRunId = 0
+local rAttackDebounce = false
+local rUltra = false
+local rComboHits = 150 -- Set to 150+ to test the Ultra Gale Kicks branch when pressing R
+local rEffects = {}
+local rEffectParts = {}
+local activeRKillTracker = nil
+
+local function rSwait(num)
+	stepEffectLoop(num)
+end
+
+local function rBlockEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime, Type)
+	spawnBlockEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime, Type, rEffects, rEffectParts)
+end
+
+local function rSphereEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime)
+	spawnSphereEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime, rEffects, rEffectParts)
+end
+
+local function rRingEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime)
+	spawnRingEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime, rEffectParts)
+end
+
+local function rSpecialEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime)
+	spawnSpecialEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime, rEffects, rEffectParts)
+end
+
+local function rWaveEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime)
+	spawnWaveEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime, rEffects, rEffectParts)
+end
+
+local function rSo(id, par, vol, pit)
+	playEffectSound(id, par, vol, pit)
+end
+
+local function clearRMoveEffects()
+	for _, p in ipairs(rEffectParts) do
+		if p and p.Parent then
+			pcall(function() p:Destroy() end)
+		end
+	end
+	rEffectParts = {}
+	rEffects = {}
+	rAttackDebounce = false
+	rUltra = false
+	if humanoid and humanoid.Parent then
+		humanoid.CameraOffset = Vector3.new(0, 0, 0)
+	end
+end
+
+local function attachRKickHitbox(colorInput, pitch, duration, pullHead, runId, rootPart, rlPart, killTracker)
+	return humanoid.Touched:Connect(function(hit)
+		if destroyedFlag or not rMoveRunning or rMoveRunId ~= runId then return end
+		local targetHum = hit.Parent and hit.Parent:FindFirstChildOfClass("Humanoid")
+		local targetHead = hit.Parent and hit.Parent:FindFirstChild("Head")
+		if targetHum and not rAttackDebounce then
+			rAttackDebounce = true
+			rComboHits += 1
+			if killTracker then
+				killTracker.register(targetHum)
+			end
+			if pullHead and targetHead then
+				task.spawn(function()
+					for _ = 0, 1.5, 0.1 do
+						rSwait()
+						if destroyedFlag or not rMoveRunning or rMoveRunId ~= runId then break end
+						if rootPart then
+							targetHead.CFrame = rootPart.CFrame * CFrame.new(0, 1.1, -1.8)
+						end
+					end
+				end)
+			end
+			rSo("http://roblox.com/asset/?id=636494529", rlPart or rootPart, 2, pitch)
+			rRingEffect(colorInput, (rlPart or rootPart).CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 0.2, 2, 0.2, 0.06)
+			rRingEffect(colorInput, (rlPart or rootPart).CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 0.2, 2, 0.2, 0.06)
+			rSphereEffect(colorInput, (rlPart or rootPart).CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 3, 3, 3, 0.06)
+			task.spawn(function()
+				for _ = 0, 1, 0.1 do
+					rSwait()
+					if destroyedFlag or not rMoveRunning or rMoveRunId ~= runId then break end
+					humanoid.CameraOffset = humanoid.CameraOffset:Lerp(Vector3.new(math.random(-0.55 * 1.8, 0.55 * 1.8), math.random(-0.55 * 1.8, 0.55 * 1.8), math.random(-0.55 * 1.8, 0.55 * 1.8)), 0.34)
+				end
+			end)
+			task.wait(duration)
+			rAttackDebounce = false
+		end
+	end)
+end
+
+local function runRMoveSequence(runId, killTracker)
+	local root = hrp1 or hrp0
+	local tors = cloneModel:FindFirstChild("Torso") or charModel:FindFirstChild("Torso") or root
+	local hed = charModel:FindFirstChild("Head") or cloneModel:FindFirstChild("Head") or root
+	local rl = cloneModel:FindFirstChild("Right Leg") or charModel:FindFirstChild("Right Leg") or root
+	local ll = cloneModel:FindFirstChild("Left Leg") or charModel:FindFirstChild("Left Leg") or root
+	if not root or not root.Parent then return end
+
+	rUltra = false
+	startBucketAnimator(function()
+		return rMoveRunning and rMoveRunId == runId
+	end, rEffects)
+
+	-- Standard Gale Kicks
+	rSo("http://www.roblox.com/asset/?id=1452040709", rl, 3, 1)
+	for _ = 0, 1.65, 0.1 do
+		if destroyedFlag or not rMoveRunning or rMoveRunId ~= runId then break end
+		rSwait()
+		root.Velocity = root.CFrame.LookVector * 0
+		rSphereEffect(LIME_GREEN_COLOR, rl.CFrame * CFrame.Angles(math.random(-50, 50), math.random(-50, 50), math.random(-50, 50)), 1, 5, 1, 0.05, 4, 0.05, 0.03)
+	end
+
+	for _ = 1, 17 do
+		if destroyedFlag or not rMoveRunning or rMoveRunId ~= runId then break end
+		local con5 = attachRKickHitbox(LIME_GREEN_COLOR, 1.6, 0.05, true, runId, root, rl, killTracker)
+		for _ = 0, 0.1, 0.2 do
+			if destroyedFlag or not rMoveRunning or rMoveRunId ~= runId then break end
+			rSwait()
+			rBlockEffect(LIME_GREEN_COLOR, ll.CFrame * CFrame.new(0, -1, 0), 2, 2, 2, 1.5, 1.5, 1.5, 0.03)
+			root.Velocity = root.CFrame.LookVector * 10
+		end
+		rSo("http://roblox.com/asset/?id=1340545854", rl, 1, math.random(7, 10) / 10)
+		for _ = 0, 0.4, 0.2 do
+			if destroyedFlag or not rMoveRunning or rMoveRunId ~= runId then break end
+			rSwait()
+		end
+		con5:Disconnect()
+	end
+
+	-- Ultra Gale Kicks listener (press R while rComboHits >= 150)
+	local ultraConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+		if gameProcessed or destroyedFlag or not rMoveRunning or rMoveRunId ~= runId then return end
+		if input.KeyCode == Enum.KeyCode.R and rComboHits >= 150 then
+			rUltra = true
+			rSphereEffect(REALLY_RED_COLOR, tors.CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 15, 15, 15, 0.04)
+		end
+	end)
+
+	local waitElapsed = 0
+	while waitElapsed < 0.3 and not destroyedFlag and rMoveRunning and rMoveRunId == runId do
+		waitElapsed = waitElapsed + RunService.Heartbeat:Wait()
+	end
+
+	if rUltra and not destroyedFlag and rMoveRunning and rMoveRunId == runId then
+		rComboHits = 0
+		local preDelay = 0
+		while preDelay < 0.1 and not destroyedFlag and rMoveRunning and rMoveRunId == runId do
+			preDelay = preDelay + RunService.Heartbeat:Wait()
+		end
+
+		for _ = 0, 1.65, 0.1 do
+			if destroyedFlag or not rMoveRunning or rMoveRunId ~= runId then break end
+			rSwait()
+			root.Velocity = root.CFrame.LookVector * 0
+			rSphereEffect(REALLY_RED_COLOR, rl.CFrame * CFrame.Angles(math.random(-50, 50), math.random(-50, 50), math.random(-50, 50)), 1, 5, 1, 0.05, 4, 0.05, 0.03)
+		end
+
+		if not destroyedFlag and rMoveRunning and rMoveRunId == runId then
+			rSo("http://roblox.com/asset/?id=146094803", hed, 1, 1.2)
+		end
+
+		for _ = 1, 65 do
+			if destroyedFlag or not rMoveRunning or rMoveRunId ~= runId then break end
+			local con5 = attachRKickHitbox(REALLY_RED_COLOR, 1.6, 0.05, true, runId, root, rl, killTracker)
+			for _ = 0, 0.03, 0.1 do
+				if destroyedFlag or not rMoveRunning or rMoveRunId ~= runId then break end
+				rSwait()
+				rBlockEffect(REALLY_RED_COLOR, ll.CFrame * CFrame.new(0, -1, 0), 2, 2, 2, 1.5, 1.5, 1.5, 0.03)
+				root.Velocity = root.CFrame.LookVector * 10
+			end
+			rSo("http://roblox.com/asset/?id=1340545854", rl, 1, math.random(7, 10) / 10)
+			for _ = 0, 0.07, 0.1 do
+				if destroyedFlag or not rMoveRunning or rMoveRunId ~= runId then break end
+				rSwait()
+			end
+			con5:Disconnect()
+		end
+
+		for _ = 0, 1.65, 0.1 do
+			if destroyedFlag or not rMoveRunning or rMoveRunId ~= runId then break end
+			rSwait()
+			root.Velocity = root.CFrame.LookVector * 0
+			rSphereEffect(REALLY_RED_COLOR, rl.CFrame * CFrame.Angles(math.random(-50, 50), math.random(-50, 50), math.random(-50, 50)), 1, 5, 1, 0.05, 4, 0.05, 0.03)
+		end
+
+		if not destroyedFlag and rMoveRunning and rMoveRunId == runId then
+			local con5 = attachRKickHitbox(REALLY_RED_COLOR, 0.63, 0.05, false, runId, root, rl, killTracker)
+			rSo("http://www.roblox.com/asset/?id=1452040709", rl, 1, 1.4)
+			rSphereEffect(REALLY_RED_COLOR, rl.CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 38, 38, 38, 0.08)
+
+			for _ = 0, 2, 0.1 do
+				if destroyedFlag or not rMoveRunning or rMoveRunId ~= runId then break end
+				rSwait()
+			end
+			rSphereEffect(REALLY_RED_COLOR, tors.CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 8, 8, 8, 0.04)
+
+			local midDelay = 0
+			while midDelay < 0.25 and not destroyedFlag and rMoveRunning and rMoveRunId == runId do
+				midDelay = midDelay + RunService.Heartbeat:Wait()
+			end
+			con5:Disconnect()
+
+			local conSlam = humanoid.Touched:Connect(function(hit)
+				if destroyedFlag or not rMoveRunning or rMoveRunId ~= runId then return end
+				local targetHum = hit.Parent and hit.Parent:FindFirstChildOfClass("Humanoid")
+				if targetHum and not rAttackDebounce then
+					rAttackDebounce = true
+					if killTracker then
+						killTracker.register(targetHum)
+					end
+					rSo("http://roblox.com/asset/?id=565207203", ll, 7, 0.63)
+					rRingEffect(REALLY_RED_COLOR, ll.CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 2.2, 6, 2.2, 0.04)
+					rRingEffect(REALLY_RED_COLOR, ll.CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 2.2, 6, 2.2, 0.04)
+					rSphereEffect(REALLY_RED_COLOR, ll.CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 8, 8, 8, 0.04)
+					rSpecialEffect(REALLY_RED_COLOR, ll.CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 8, 8, 8, 0.04)
+					rSphereEffect(REALLY_RED_COLOR, ll.CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 5, 18, 5, 0.04)
+					rWaveEffect(REALLY_RED_COLOR, ll.CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 1.5, 16, 1.5, 0.04)
+					task.spawn(function()
+						for _ = 0, 1, 0.1 do
+							rSwait()
+							if destroyedFlag or not rMoveRunning or rMoveRunId ~= runId then break end
+							humanoid.CameraOffset = humanoid.CameraOffset:Lerp(Vector3.new(math.random(-0.35 * 1.8, 0.35 * 1.8), math.random(-0.35 * 1.8, 0.35 * 1.8), math.random(-0.35 * 1.8, 0.35 * 1.8)), 0.24)
+						end
+					end)
+					task.wait(0.06)
+					rAttackDebounce = false
+				end
+			end)
+
+			local jitterActive = true
+			task.spawn(function()
+				while jitterActive and rUltra and not destroyedFlag and rMoveRunning and rMoveRunId == runId do
+					rSwait()
+					root.CFrame = root.CFrame * CFrame.new(math.random(-3, 3), math.random(-2, 2), math.random(-3, 3))
+				end
+			end)
+
+			rSo("http://www.roblox.com/asset/?id=158475221", rl, 1, 1.3)
+			for _ = 1, 3 do
+				for _ = 0, 9.14, 0.45 do
+					if destroyedFlag or not rMoveRunning or rMoveRunId ~= runId then break end
+					rSwait()
+					root.Velocity = root.CFrame.LookVector * 30
+					rBlockEffect(REALLY_RED_COLOR, ll.CFrame * CFrame.new(0, -1, 0), 2, 2, 2, 3.5, 3.5, 3.5, 0.05)
+				end
+			end
+
+			for _ = 1, 3 do
+				for _ = 0, 11.14, 0.45 do
+					if destroyedFlag or not rMoveRunning or rMoveRunId ~= runId then break end
+					rSwait()
+					root.Velocity = root.CFrame.LookVector * 30
+					rBlockEffect(REALLY_RED_COLOR, ll.CFrame * CFrame.new(0, -1, 0), 2, 2, 2, 3.5, 3.5, 3.5, 0.05)
+				end
+			end
+
+			jitterActive = false
+			if not destroyedFlag and rMoveRunning and rMoveRunId == runId then
+				rSo("http://www.roblox.com/asset/?id=197161452", charModel, 0.5, 0.8)
+			end
+			conSlam:Disconnect()
+		end
+	end
+
+	ultraConn:Disconnect()
+	rUltra = false
+	if humanoid and humanoid.Parent then
+		humanoid.CameraOffset = Vector3.new(0, 0, 0)
+	end
+	if rMoveRunId == runId then
+		if killTracker then
+			killTracker.finishKill()
+		end
+		rMoveRunning = false
+		clearRMoveEffects()
+	end
+end
+
+local tMoveRunId = 0
+local tAttackDebounce = false
+local tEffects = {}
+local tEffectParts = {}
+local activeTKillTracker = nil
+
+local function tSwait(num)
+	stepEffectLoop(num)
+end
+
+local function tBlockEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime, Type)
+	spawnBlockEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime, Type, tEffects, tEffectParts)
+end
+
+local function tSphereEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime)
+	spawnSphereEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime, tEffects, tEffectParts)
+end
+
+local function tRingEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime)
+	spawnRingEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime, tEffectParts)
+end
+
+local function tWaveEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime)
+	spawnWaveEffect(colorInput, cframe, x1, y1, z1, x3, y3, z3, delayTime, tEffects, tEffectParts)
+end
+
+local function tAura(bonuspeed, FastSpeed, auraType, pos, x1, y1, z1, value, colorInput, outerpos, MType)
+	local rng = Instance.new("Part")
+	rng.Anchored = true
+	rng.Color = resolveEffectColor(colorInput)
+	rng.CanCollide = false
+	rng.CanTouch = false
+	rng.CanQuery = false
+	rng.Name = "Ring"
+	rng.Material = Enum.Material.Neon
+	rng.Size = Vector3.new(0.5, 0.5, 0.5)
+	rng.Transparency = 0
+	removeEffectOutlines(rng)
+	rng.CFrame = pos + pos.LookVector * (outerpos or 0)
+	rng.Parent = workspace
+	table.insert(tEffectParts, rng)
+	local rngm = Instance.new("SpecialMesh")
+	rngm.MeshType = typeof(MType) == "EnumItem" and MType or Enum.MeshType.Sphere
+	rngm.Scale = Vector3.new(x1, y1, z1)
+	rngm.Parent = rng
+	local scaler2 = auraType == "Add" and (1 * value) or (1 / value)
+	local speeder = FastSpeed
+	task.spawn(function()
+		local step = 0.1
+		local limit = 10 / math.max(0.1, bonuspeed or 1)
+		while step <= limit do
+			if destroyedFlag or not rng.Parent then break end
+			tSwait()
+			if auraType == "Add" then
+				scaler2 = scaler2 - 0.01 * value / bonuspeed
+			elseif auraType == "Divide" then
+				scaler2 = scaler2 - 0.01 / value * bonuspeed
+			end
+			speeder = speeder - 0.01 * FastSpeed * bonuspeed
+			rng.CFrame = rng.CFrame + rng.CFrame.LookVector * speeder * bonuspeed
+			rng.Transparency = math.clamp(rng.Transparency + 0.01 * bonuspeed, 0, 1)
+			rngm.Scale = rngm.Scale + Vector3.new(scaler2 * bonuspeed, scaler2 * bonuspeed, 0)
+			step = step + 0.1
+		end
+		if rng and rng.Parent then
+			rng:Destroy()
+		end
+	end)
+end
+
+local function tSo(id, par, vol, pit)
+	playEffectSound(id, par, vol, pit)
+end
+
+local function tCso(ID, PARENT, VOLUME, PITCH)
+	local NSound = Instance.new("Sound", PARENT or workspace)
+	NSound.Volume = VOLUME
+	NSound.Pitch = PITCH
+	NSound.SoundId = "http://www.roblox.com/asset/?id=" .. tostring(ID)
+	NSound:Play()
+	Debris:AddItem(NSound, 10)
+	return NSound
+end
+
+local function clearTMoveEffects()
+	for _, p in ipairs(tEffectParts) do
+		if p and p.Parent then
+			pcall(function() p:Destroy() end)
+		end
+	end
+	tEffectParts = {}
+	tEffects = {}
+	tAttackDebounce = false
+	if humanoid and humanoid.Parent then
+		humanoid.CameraOffset = Vector3.new(0, 0, 0)
+	end
+end
+
+local function attachTHitbox(duration, runId, rootPart, rlPart, killTracker)
+	local conn = humanoid.Touched:Connect(function(hit)
+		if destroyedFlag or not tMoveRunning or tMoveRunId ~= runId then return end
+		local targetHum = hit.Parent and hit.Parent:FindFirstChildOfClass("Humanoid")
+		local targetHead = hit.Parent and hit.Parent:FindFirstChild("Head")
+		if targetHum and not tAttackDebounce then
+			tAttackDebounce = true
+			if killTracker then
+				killTracker.register(targetHum)
+			end
+			task.spawn(function()
+				for _ = 0, 1.5, 0.1 do
+					tSwait()
+					if destroyedFlag or not tMoveRunning or tMoveRunId ~= runId then break end
+					if targetHead and rootPart then
+						targetHead.CFrame = rootPart.CFrame * CFrame.new(0, 1.1, -1.8)
+					end
+				end
+			end)
+			tSo("http://roblox.com/asset/?id=636494529", rlPart or rootPart, 2, 1.6)
+			tRingEffect(LIME_GREEN_COLOR, (rlPart or rootPart).CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 0.2, 2, 0.2, 0.06)
+			tRingEffect(LIME_GREEN_COLOR, (rlPart or rootPart).CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 0.2, 2, 0.2, 0.06)
+			tSphereEffect(LIME_GREEN_COLOR, (rlPart or rootPart).CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 3, 3, 3, 0.06)
+			task.spawn(function()
+				for _ = 0, 1, 0.1 do
+					tSwait()
+					if destroyedFlag or not tMoveRunning or tMoveRunId ~= runId then break end
+					humanoid.CameraOffset = humanoid.CameraOffset:Lerp(Vector3.new(math.random(-0.55 * 1.8, 0.55 * 1.8), math.random(-0.55 * 1.8, 0.55 * 1.8), math.random(-0.55 * 1.8, 0.55 * 1.8)), 0.34)
+				end
+			end)
+			task.wait(duration)
+			tAttackDebounce = false
+		end
+	end)
+	return conn
+end
+
+local function runTMoveSequence(runId, killTracker)
+	local root = hrp1 or hrp0
+	local tors = cloneModel:FindFirstChild("Torso") or charModel:FindFirstChild("Torso") or root
+	local rl = cloneModel:FindFirstChild("Right Leg") or charModel:FindFirstChild("Right Leg") or root
+	local ll = cloneModel:FindFirstChild("Left Leg") or charModel:FindFirstChild("Left Leg") or root
+	if not root or not root.Parent then return end
+
+	startBucketAnimator(function()
+		return tMoveRunning and tMoveRunId == runId
+	end, tEffects)
+
+	tSo("http://www.roblox.com/asset/?id=1452040709", rl, 3, 1)
+	tWaveEffect(WHITE_EFFECT_COLOR, root.CFrame * CFrame.new(0, -1, 0) * CFrame.fromEulerAnglesXYZ(0, math.random(-50, 50), 0), 1, 1, 1, 1, 0.5, 1, 0.05)
+	for _ = 0, 7.14, 0.1 do
+		if destroyedFlag or not tMoveRunning or tMoveRunId ~= runId then break end
+		tSwait()
+		tSphereEffect(WHITE_EFFECT_COLOR, rl.CFrame * CFrame.Angles(math.random(-50, 50), math.random(-50, 50), math.random(-50, 50)), 1, 5, 1, 0.05, 4, 0.05, 0.03)
+	end
+
+	local Cracking
+	if not destroyedFlag and tMoveRunning and tMoveRunId == runId then
+		Cracking = tCso("292536356", tors, 10, 1)
+		for _ = 0, 7.14, 0.1 do
+			if destroyedFlag or not tMoveRunning or tMoveRunId ~= runId then break end
+			tSwait()
+			humanoid.CameraOffset = humanoid.CameraOffset:Lerp(Vector3.new(math.random(-0.55 * 1.8, 0.55 * 1.8), math.random(-0.55 * 1.8, 0.55 * 1.8), math.random(-0.55 * 1.8, 0.55 * 1.8)), 0.34)
+			tAura(5, 0.15, "Add", root.CFrame * CFrame.new(math.random(-12, 12), -6, math.random(-12, 12)) * CFrame.Angles(math.rad(90 + math.random(-12, 12)), 0, 0), 1.5, 1.5, 10, -0.015, LIME_GREEN_COLOR, 0, Enum.MeshType.Sphere)
+			tWaveEffect(LIME_GREEN_COLOR, root.CFrame * CFrame.new(0, -6, 0) * CFrame.fromEulerAnglesXYZ(0, math.random(-25, 25), 0), 1, 1, 1, 1, 0.2, 1, 0.05)
+			tSphereEffect(LIME_GREEN_COLOR, rl.CFrame * CFrame.Angles(math.random(-50, 50), math.random(-50, 50), math.random(-50, 50)), 1, 5, 1, 0.05, 4, 0.05, 0.03)
+			tSphereEffect(LIME_GREEN_COLOR, ll.CFrame * CFrame.Angles(math.random(-50, 50), math.random(-50, 50), math.random(-50, 50)), 1, 5, 1, 0.05, 4, 0.05, 0.03)
+		end
+		if Cracking then
+			Cracking.Playing = false
+		end
+	end
+
+	if not destroyedFlag and tMoveRunning and tMoveRunId == runId then
+		tSo("http://www.roblox.com/asset/?id=197161452", charModel, 3, 0.8)
+		tSo("http://www.roblox.com/asset/?id=158475221", rl, 1, 1.3)
+		tSphereEffect(LIME_GREEN_COLOR, tors.CFrame * CFrame.Angles(math.random(-360, 360), math.random(-360, 360), math.random(-360, 360)), 1, 5, 1, 38, 38, 38, 0.08)
+
+		clearMoveVelocity()
+		local velo = Instance.new("BodyVelocity")
+		velo.Velocity = Vector3.new(0, 27, 0)
+		velo.P = 11000
+		velo.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+		velo.Parent = root
+		activeMoveVelocity = velo
+		Debris:AddItem(velo, 1.24)
+		task.delay(1.24, function()
+			if activeMoveVelocity == velo then
+				activeMoveVelocity = nil
+			end
+		end)
+
+		local con5 = attachTHitbox(0.09, runId, root, rl, killTracker)
+		for _ = 0, 9.11, 0.2 do
+			if destroyedFlag or not tMoveRunning or tMoveRunId ~= runId then break end
+			tSwait()
+			tBlockEffect(LIME_GREEN_COLOR, rl.CFrame * CFrame.new(0, -1, 0), 2, 2, 2, 3.5, 3.5, 3.5, 0.05)
+		end
+		con5:Disconnect()
+	end
+
+	if not destroyedFlag and tMoveRunning and tMoveRunId == runId then
+		local con5 = attachTHitbox(0.08, runId, root, rl, killTracker)
+		tSo("http://www.roblox.com/asset/?id=158475221", rl, 1, 1.3)
+		for _ = 0, 9.14, 0.3 do
+			if destroyedFlag or not tMoveRunning or tMoveRunId ~= runId then break end
+			tSwait()
+			root.Velocity = root.CFrame.LookVector * 20
+			tBlockEffect(LIME_GREEN_COLOR, ll.CFrame * CFrame.new(0, -1, 0), 2, 2, 2, 3.5, 3.5, 3.5, 0.05)
+		end
+		con5:Disconnect()
+	end
+
+	if not destroyedFlag and tMoveRunning and tMoveRunId == runId then
+		local con5 = attachTHitbox(0.05, runId, root, rl, killTracker)
+		tSo("http://www.roblox.com/asset/?id=158475221", rl, 1, 1.3)
+		for _ = 0, 15.14, 0.32 do
+			if destroyedFlag or not tMoveRunning or tMoveRunId ~= runId then break end
+			tSwait()
+			root.Velocity = root.CFrame.LookVector * 20
+			tBlockEffect(LIME_GREEN_COLOR, ll.CFrame * CFrame.new(0, -1, 0), 2, 2, 2, 3.5, 3.5, 3.5, 0.05)
+		end
+		con5:Disconnect()
+	end
+
+	if humanoid and humanoid.Parent then
+		humanoid.CameraOffset = Vector3.new(0, 0, 0)
+	end
+	if tMoveRunId == runId then
+		if killTracker then
+			killTracker.finishKill()
+		end
+		tMoveRunning = false
+		clearTMoveEffects()
+		clearMoveWalkSpeedOverride()
+	end
+end
+
+local PASTEBIN_CFRAME_URL = "https://pastebin.com/raw/zebpxRGi"
+local PASTEBIN_B_COMBO_URL = "https://pastebin.com/raw/5TRxDZJ4"
+
+local pastebinMoves = {
+	R = { CFrame.new() },
+	T = { CFrame.new() },
+	F = { CFrame.new() },
+}
+
+local bComboStages = {
+	[1] = { CFrame.new(0, 0, -0.35) },
+	[2] = { CFrame.new(0, 0, -0.45) },
+	[3] = { CFrame.new(0, 0.08, -0.5) },
+	[4] = { CFrame.new(0, -0.1, -0.65) },
+}
+
+task.spawn(function()
+	if PASTEBIN_CFRAME_URL == "" or PASTEBIN_CFRAME_URL == "PASTE_RAW_PASTEBIN_URL_HERE" then
+		return
+	end
+	local okFetch, rawSource = pcall(function()
+		return game:HttpGet(PASTEBIN_CFRAME_URL)
+	end)
+	if not okFetch or type(rawSource) ~= "string" or rawSource == "" or destroyedFlag then
+		return
+	end
+	local okLoad, chunk = pcall(loadstring, rawSource)
+	if not okLoad or type(chunk) ~= "function" then
+		return
+	end
+	local okExec, data = pcall(chunk)
+	if okExec and type(data) == "table" and not destroyedFlag then
+		if type(data.R) == "table" and #data.R > 0 then
+			pastebinMoves.R = data.R
+		end
+		if type(data.T) == "table" and #data.T > 0 then
+			pastebinMoves.T = data.T
+		end
+		if type(data.F) == "table" and #data.F > 0 then
+			pastebinMoves.F = data.F
+		end
+	end
+end)
+
+task.spawn(function()
+	if PASTEBIN_B_COMBO_URL == "" or PASTEBIN_B_COMBO_URL == "PASTE_RAW_PASTEBIN_B_COMBO_URL_HERE" then
+		return
+	end
+	local okFetch, rawSource = pcall(function()
+		return game:HttpGet(PASTEBIN_B_COMBO_URL)
+	end)
+	if not okFetch or type(rawSource) ~= "string" or rawSource == "" or destroyedFlag then
+		return
+	end
+	local okLoad, chunk = pcall(loadstring, rawSource)
+	if not okLoad or type(chunk) ~= "function" then
+		return
+	end
+	local okExec, data = pcall(chunk)
+	if okExec and type(data) == "table" and not destroyedFlag then
+		local loadedStages = 0
+		for stageIdx = 1, 4 do
+			if type(data[stageIdx]) == "table" and #data[stageIdx] > 0 then
+				bComboStages[stageIdx] = data[stageIdx]
+				loadedStages = loadedStages + 1
+			end
+		end
+		if loadedStages == 0 and #data > 0 then
+			local chunkSize = math.max(1, math.ceil(#data / 4))
+			for stageIdx = 1, 4 do
+				local slice = {}
+				local startIdx = ((stageIdx - 1) * chunkSize) + 1
+				local endIdx = math.min(#data, stageIdx * chunkSize)
+				for i = startIdx, endIdx do
+					table.insert(slice, data[i])
+				end
+				if #slice > 0 then
+					bComboStages[stageIdx] = slice
+					loadedStages = loadedStages + 1
+				end
+			end
+		end
+	end
+end)
+
+local CYCLE_BLEND_TIME = 0.25
+
+local PriorityLayers = {
+	Enum.AnimationPriority.Core,
+	Enum.AnimationPriority.Idle,
+	Enum.AnimationPriority.Movement,
+	Enum.AnimationPriority.Action,
+	Enum.AnimationPriority.Action2,
+	Enum.AnimationPriority.Action3,
+	Enum.AnimationPriority.Action4
+}
+
+local function SetLayer(track, layer)
+	if not track then return end
+	layer = math.clamp(layer, 1, #PriorityLayers)
+	track.Priority = PriorityLayers[layer]
+end
+
+local allTracks = {}
+local trackState = {}
+local preloadQueue = {}
+
+local FALLBACK_ANIM_ID = "180426354"
+
+local function LoadTrack(id, layer)
+	if not id or id == "" then return nil end
+	local clampedLayer = math.clamp(layer or 1, 1, #PriorityLayers)
+
+	local anim = Instance.new("Animation")
+	anim.AnimationId = "http://www.roblox.com/asset/?version=1&id=" .. tostring(id)
+	table.insert(preloadQueue, anim)
+
+	local ok, track = pcall(function()
+		return animator:LoadAnimation(anim)
+	end)
+
+	if not ok or not track then
+		anim.AnimationId = "http://www.roblox.com/asset/?version=1&id=" .. FALLBACK_ANIM_ID
+		local fallbackOk, fallbackTrack = pcall(function()
+			return animator:LoadAnimation(anim)
+		end)
+		if not fallbackOk or not fallbackTrack then
+			return nil
+		end
+		track = fallbackTrack
+	end
+
+	SetLayer(track, clampedLayer)
+	track.Looped = true
+
+	table.insert(allTracks, track)
+	trackState[track] = { active = false, timePos = nil, speed = nil, layer = clampedLayer, currentWeight = 0 }
+	return track
+end
+
+local b1Track1 = LoadTrack("118838856009328", 3)
+local b1Track2 = LoadTrack("289338750", 2)
+local b1Track3 = LoadTrack("21633130", 2)
+local b1Track4 = LoadTrack("420406849", 3)
+local b1Track5 = LoadTrack("313735596", 4)
+local b1Track6 = LoadTrack("214748382", 2)
+
+local b2Track1 = LoadTrack("118838856009328", 3)
+local b2Track2 = LoadTrack("289338750", 2)
+local b2Track3 = LoadTrack("21633130", 2)
+local b2Track4 = LoadTrack("420406849", 3)
+local b2Track5 = LoadTrack("299225058", 4)
+local b2Track6 = LoadTrack("214748382", 2)
+
+local b3Track1 = LoadTrack("45834924", 2)
+local b3Track2 = LoadTrack("188443632", 3)
+local b3Track3 = LoadTrack("89280035", 4)
+local b3Track4 = LoadTrack("100355175", 5)
+
+local b4Track1 = LoadTrack("287325678", 3)
+local b4Track2 = LoadTrack("60883237", 3)
+local b4Track3 = LoadTrack("429681631", 2)
+local b4Track4 = LoadTrack("68433924", 4)
+
+local B_TRACK_STOP_FADE = 0.45
+local B_EARLY_STOP_RATIO = 0.55
+local B_EARLY_STOP_FADE = 0.35
+local B4_TRACK_DURATION = 3
+
+local bStageTrackEntries = {
+	[1] = {
+		{ track = b1Track1, fade = 0.3, timePos = 1, speed = 0 },
+		{ track = b1Track2, fade = 0.3, timePos = 0, speed = 0 },
+		{ track = b1Track3, fade = 0.5, timePos = 0, speed = 0 },
+		{ track = b1Track4, fade = 0.3, timePos = 0, speed = 0, earlyStop = true },
+		{ track = b1Track5, fade = 0.3, timePos = 0, speed = 0 },
+		{ track = b1Track6, fade = 0.3, timePos = 0.3, speed = 0 },
+	},
+	[2] = {
+		{ track = b2Track1, fade = 0.3, timePos = 0.3, speed = 0 },
+		{ track = b2Track2, fade = 0.3, timePos = 0, speed = 0 },
+		{ track = b2Track3, fade = 0.5, timePos = 0, speed = 0 },
+		{ track = b2Track4, fade = 0.3, timePos = 0, speed = 0, earlyStop = true },
+		{ track = b2Track5, fade = 0.3, timePos = 0, speed = 0 },
+		{ track = b2Track6, fade = 0.3, timePos = 0, speed = 0 },
+	},
+	[3] = {
+		{ track = b3Track1, fade = 0.3, startDelay = 0.3, timePos = 5, speed = 0 },
+		{ track = b3Track2, fade = 0.5, timePos = 0, speed = 0 },
+		{ track = b3Track3, fade = 0.3, timePos = 0, speed = 0 },
+		{ track = b3Track4, fade = 0.3, timePos = 1, speed = 0 },
+	},
+	[4] = {
+		{ track = b4Track1, fade = 0.3, timePos = 0, speed = 0, duration = B4_TRACK_DURATION },
+		{ track = b4Track2, fade = 0.3, timePos = 0, speed = 0, duration = B4_TRACK_DURATION },
+		{ track = b4Track3, fade = 0.3, timePos = 0.6, speed = -0.05, duration = B4_TRACK_DURATION },
+		{ track = b4Track4, fade = 0.3, timePos = 0.9, speed = 0, duration = B4_TRACK_DURATION },
+	},
+}
+
+local function startSingleBTrack(entry)
+	local track = entry.track
+	if not track or destroyedFlag then return end
+	pcall(function()
+		if not track.IsPlaying then
+			track:Play(entry.fade)
+		end
+		task.defer(function()
+			if destroyedFlag or not track.IsPlaying then return end
+			pcall(function()
+				local maxLen = track.Length
+				if maxLen and maxLen > 0 then
+					track.TimePosition = math.clamp(entry.timePos, 0, math.max(0, maxLen - 0.01))
+				else
+					track.TimePosition = entry.timePos
+				end
+				track:AdjustSpeed(entry.speed)
+			end)
+		end)
+		if entry.duration then
+			local stopFade = entry.fade
+			task.delay(entry.duration, function()
+				if not destroyedFlag and track and track.IsPlaying then
+					pcall(function()
+						track:Stop(stopFade)
+					end)
+				end
+			end)
+		end
+	end)
+end
+
+local function playBStageTracks(stageIndex)
+	local entries = bStageTrackEntries[stageIndex]
+	if not entries then return end
+	for _, entry in ipairs(entries) do
+		if entry.track then
+			if entry.startDelay and entry.startDelay > 0 then
+				local targetStage = stageIndex
+				task.delay(entry.startDelay, function()
+					if destroyedFlag or not bMoveRunning or bMoveStage ~= targetStage then return end
+					startSingleBTrack(entry)
+				end)
+			else
+				startSingleBTrack(entry)
+			end
+		end
+	end
+end
+
+local function stopEarlyBStageTracks(stageIndex)
+	local entries = bStageTrackEntries[stageIndex]
+	if not entries then return end
+	for _, entry in ipairs(entries) do
+		if entry.earlyStop and entry.track and entry.track.IsPlaying then
+			pcall(function()
+				entry.track:Stop(B_EARLY_STOP_FADE)
+			end)
+		end
+	end
+end
+
+local function stopBStageTracks(stageIndex, fadeOverride)
+	local entries = bStageTrackEntries[stageIndex]
+	if not entries then return end
+	for _, entry in ipairs(entries) do
+		if entry.track and entry.track.IsPlaying then
+			pcall(function()
+				entry.track:Stop(fadeOverride or entry.fade)
+			end)
+		end
+	end
+end
+
+local function stopAllBStageTracks()
+	for stageIndex in pairs(bStageTrackEntries) do
+		stopBStageTracks(stageIndex, B_TRACK_STOP_FADE)
+	end
+end
+
+local rMoveTrackSpecs = {
+	{ track = LoadTrack("45834924", 2), layer = 2, timePos = 4.4, fadeTime = 0.3 },
+	{ track = LoadTrack("289338750", 2), layer = 2, timePos = 0, fadeTime = 0.3 },
+	{ track = LoadTrack("188443632", 2), layer = 2, timePos = 0, fadeTime = 0.3 },
+	{ track = LoadTrack("89280035", 3), layer = 3, timePos = 0, fadeTime = 0.3 },
+	{ track = LoadTrack("68433924", 4), layer = 4, timePos = 0.9, fadeTime = 0.3 },
+	{ track = LoadTrack("88016955", 4), layer = 4, timePos = 0, fadeTime = 0.3 },
+}
+
+local function startRMoveTracks()
+	for _, spec in ipairs(rMoveTrackSpecs) do
+		local track = spec.track
+		if track then
+			pcall(function()
+				SetLayer(track, spec.layer)
+				if not track.IsPlaying then
+					track:Play(spec.fadeTime)
+				end
+				task.defer(function()
+					if destroyedFlag or not rMoveRunning or not track.IsPlaying then return end
+					pcall(function()
+						local maxLen = track.Length
+						if maxLen and maxLen > 0 then
+							track.TimePosition = math.clamp(spec.timePos, 0, math.max(0, maxLen - 0.01))
+						else
+							track.TimePosition = spec.timePos
+						end
+						track:AdjustSpeed(0)
+					end)
+				end)
+			end)
+		end
+	end
+end
+
+local function stopRMoveTracks()
+	for _, spec in ipairs(rMoveTrackSpecs) do
+		local track = spec.track
+		if track and track.IsPlaying then
+			pcall(function()
+				track:Stop(spec.fadeTime)
+			end)
+		end
+	end
+end
+
+local tTrack1 = LoadTrack("287325678", 3)
+local tTrack2 = LoadTrack("60883237", 3)
+local tTrack3 = LoadTrack("429681631", 2)
+local tTrack4 = LoadTrack("68433924", 4)
+
+local tMoveTrackSpecs = {
+	{ track = tTrack1, layer = 3, timePos = 0, speed = 0, fadeTime = 0.3 },
+	{ track = tTrack2, layer = 3, timePos = 0, speed = 0, fadeTime = 0.3 },
+	{ track = tTrack3, layer = 2, timePos = 0.55, speed = -0.01, fadeTime = 0.3 },
+	{ track = tTrack4, layer = 4, timePos = 0.85, speed = 0, fadeTime = 0.3 },
+}
+
+local function stopTMoveTracks()
+	for _, spec in ipairs(tMoveTrackSpecs) do
+		local track = spec.track
+		if track and track.IsPlaying then
+			pcall(function()
+				track:Stop(spec.fadeTime)
+			end)
+		end
+	end
+end
+
+local function startTMoveTracks(runId)
+	for _, spec in ipairs(tMoveTrackSpecs) do
+		local track = spec.track
+		if track then
+			pcall(function()
+				SetLayer(track, spec.layer)
+				if not track.IsPlaying then
+					track:Play(spec.fadeTime)
+				end
+				task.defer(function()
+					if destroyedFlag or not tMoveRunning or tMoveRunId ~= runId or not track.IsPlaying then return end
+					pcall(function()
+						local maxLen = track.Length
+						if maxLen and maxLen > 0 then
+							track.TimePosition = math.clamp(spec.timePos, 0, math.max(0, maxLen - 0.01))
+						else
+							track.TimePosition = spec.timePos
+						end
+						track:AdjustSpeed(spec.speed)
+					end)
+				end)
+			end)
+		end
+	end
+end
+
+local fMoveTrackSpecs = {
+	{ track = LoadTrack("94853940", 2), layer = 2, timePos = 0, speed = 0, fadeTime = 0.3 },
+	{ track = LoadTrack("289454972", 2), layer = 2, timePos = 0, speed = 0, fadeTime = 0.3 },
+	{ track = LoadTrack("182787360", 3), layer = 3, timePos = 1.5, speed = 0, fadeTime = 0.3 },
+	{ track = LoadTrack("167434460", 4), layer = 4, timePos = 0.6, speed = 0, fadeTime = 0.3 },
+}
+
+local fMoveRunId = 0
+
+local function stopFMoveTracks()
+	for _, spec in ipairs(fMoveTrackSpecs) do
+		local track = spec.track
+		if track and track.IsPlaying then
+			pcall(function()
+				track:Stop(spec.fadeTime)
+			end)
+		end
+	end
+end
+
+local function startFMoveTracks(runId)
+	for _, spec in ipairs(fMoveTrackSpecs) do
+		local track = spec.track
+		if track then
+			pcall(function()
+				SetLayer(track, spec.layer)
+				if not track.IsPlaying then
+					track:Play(spec.fadeTime)
+				end
+				task.defer(function()
+					if destroyedFlag or not fMoveRunning or fMoveRunId ~= runId or not track.IsPlaying then return end
+					pcall(function()
+						local maxLen = track.Length
+						if maxLen and maxLen > 0 then
+							track.TimePosition = math.clamp(spec.timePos, 0, math.max(0, maxLen - 0.01))
+						else
+							track.TimePosition = spec.timePos
+						end
+						track:AdjustSpeed(spec.speed)
+					end)
+				end)
+			end)
+		end
+	end
+end
+
+local function isAnyMoveRunning()
+	return rMoveRunning or tMoveRunning or fMoveRunning or bMoveRunning
+end
+
+local moveToken = 0
+
+local function playCFrameSequence(frames, runningFlagGetter, setRunningFlag, frameTime, onStart, onFinish)
+	if destroyedFlag or type(frames) ~= "table" or #frames == 0 then
+		if onFinish then onFinish() end
+		return
+	end
+	moveToken = moveToken + 1
+	local myToken = moveToken
+	setRunningFlag(true)
+	if onStart then onStart() end
+
+	task.spawn(function()
+		local stepInterval = frameTime or (1 / 60)
+		local currentPose = hrpOffset
+
+		local blendInElapsed = 0
+		local firstCF = frames[1]
+		while blendInElapsed < MOVE_BLEND_TIME and not destroyedFlag and moveToken == myToken do
+			local dt = RunService.Heartbeat:Wait()
+			blendInElapsed = blendInElapsed + dt
+			local alpha = math.clamp(dt / MOVE_BLEND_TIME, 0, 1)
+			currentPose = currentPose:Lerp(firstCF, alpha)
+			hrpOffset = currentPose
+		end
+
+		for _, targetCF in ipairs(frames) do
+			if destroyedFlag or moveToken ~= myToken then
+				break
+			end
+			currentPose = targetCF
+			hrpOffset = currentPose
+
+			local elapsed = 0
+			while elapsed < stepInterval and not destroyedFlag and moveToken == myToken do
+				elapsed = elapsed + RunService.Heartbeat:Wait()
+			end
+		end
+
+		local blendOutElapsed = 0
+		while blendOutElapsed < MOVE_BLEND_TIME and not destroyedFlag and moveToken == myToken do
+			local dt = RunService.Heartbeat:Wait()
+			blendOutElapsed = blendOutElapsed + dt
+			local alpha = math.clamp(dt / MOVE_BLEND_TIME, 0, 1)
+			currentPose = currentPose:Lerp(CFrame.new(), alpha)
+			hrpOffset = currentPose
+		end
+
+		if onFinish then
+			onFinish(moveToken == myToken)
+		end
+
+		if moveToken == myToken then
+			hrpOffset = CFrame.new()
+			setRunningFlag(false)
+		end
+	end)
+end
+
+local function triggerRMove()
+	if destroyedFlag or isAnyMoveRunning() then return end
+	rMoveRunId = rMoveRunId + 1
+	local currentRunId = rMoveRunId
+	local killTracker = createNpcKillTracker(function()
+		return not destroyedFlag and rMoveRunning and rMoveRunId == currentRunId
+	end)
+	activeRKillTracker = killTracker
+	playCFrameSequence(
+		pastebinMoves.R,
+		function() return rMoveRunning end,
+		function(v) rMoveRunning = v end,
+		1 / 60,
+		function()
+			startRMoveTracks()
+			task.spawn(function()
+				runRMoveSequence(currentRunId, killTracker)
+			end)
+		end,
+		function(completedCleanly)
+			if rMoveRunId == currentRunId then
+				stopRMoveTracks()
+				if completedCleanly then
+					killTracker.finishKill()
+				else
+					killTracker.cancel()
+					clearRMoveEffects()
+				end
+				if activeRKillTracker == killTracker then
+					activeRKillTracker = nil
+				end
+			end
+		end
+	)
+end
+
+local function triggerTMove()
+	if destroyedFlag or isAnyMoveRunning() then return end
+	tMoveRunId = tMoveRunId + 1
+	local currentRunId = tMoveRunId
+	local killTracker = createNpcKillTracker(function()
+		return not destroyedFlag and tMoveRunning and tMoveRunId == currentRunId
+	end)
+	activeTKillTracker = killTracker
+	setMoveWalkSpeedOverride(T_MOVE_WALK_SPEED)
+	playCFrameSequence(
+		pastebinMoves.T,
+		function() return tMoveRunning end,
+		function(v) tMoveRunning = v end,
+		1 / 60,
+		function()
+			startTMoveTracks(currentRunId)
+			task.spawn(function()
+				runTMoveSequence(currentRunId, killTracker)
+			end)
+		end,
+		function()
+			if tMoveRunId == currentRunId then
+				stopTMoveTracks()
+				killTracker.finishKill()
+				clearTMoveEffects()
+				clearMoveWalkSpeedOverride()
+				if activeTKillTracker == killTracker then
+					activeTKillTracker = nil
+				end
+			end
+		end
+	)
+end
+
+local function triggerFMove()
+	if destroyedFlag or isAnyMoveRunning() then return end
+	moveToken = moveToken + 1
+	local myToken = moveToken
+	fMoveRunId = fMoveRunId + 1
+	local currentRunId = fMoveRunId
+	fMoveRunning = true
+	setMoveWalkSpeedOverride(F_MOVE_WALK_SPEED)
+	local hed = charModel:FindFirstChild("Head") or hrp1 or hrp0
+	Cso("1535995570", hed, 8.45, 1)
+	startFMoveTracks(currentRunId)
+
+	task.spawn(function()
+		local currentPose = hrpOffset
+
+		local blendInElapsed = 0
+		while blendInElapsed < MOVE_BLEND_TIME and not destroyedFlag and moveToken == myToken do
+			local dt = RunService.Heartbeat:Wait()
+			blendInElapsed = blendInElapsed + dt
+			local alpha = math.clamp(dt / MOVE_BLEND_TIME, 0, 1)
+			local targetF = F_MOVE_TARGET_CF * getFBobOffset()
+			currentPose = currentPose:Lerp(targetF, alpha)
+			hrpOffset = currentPose
+		end
+
+		local holdElapsed = 0
+		while holdElapsed < F_MOVE_DURATION and not destroyedFlag and moveToken == myToken do
+			local dt = RunService.Heartbeat:Wait()
+			holdElapsed = holdElapsed + dt
+			currentPose = F_MOVE_TARGET_CF * getFBobOffset()
+			hrpOffset = currentPose
+		end
+
+		local blendOutElapsed = 0
+		while blendOutElapsed < MOVE_BLEND_TIME and not destroyedFlag and moveToken == myToken do
+			local dt = RunService.Heartbeat:Wait()
+			blendOutElapsed = blendOutElapsed + dt
+			local alpha = math.clamp(dt / MOVE_BLEND_TIME, 0, 1)
+			currentPose = currentPose:Lerp(CFrame.new(), alpha)
+			hrpOffset = currentPose
+		end
+
+		if fMoveRunId == currentRunId then
+			stopFMoveTracks()
+		end
+
+		if moveToken == myToken then
+			hrpOffset = CFrame.new()
+			fMoveRunning = false
+			clearMoveWalkSpeedOverride()
+		end
+	end)
+end
+
+local function triggerBMove()
+	if destroyedFlag or isAnyMoveRunning() then return end
+
+	if bMoveStage == 0 or bComboIdleTimer >= B_COMBO_RESET_DELAY then
+		bMoveStage = 1
+	else
+		bMoveStage = (bMoveStage % 4) + 1
+	end
+	bComboIdleTimer = 0
+
+	bMoveRunId = bMoveRunId + 1
+	local currentRunId = bMoveRunId
+
+	local activeStage = bMoveStage
+	local stageFrames = bComboStages[activeStage] or { CFrame.new() }
+	local hasStageTracks = bStageTrackEntries[activeStage] ~= nil
+	local tracksFadingOut = false
+	local earlyTracksStopped = false
+
+	local killTracker = createNpcKillTracker(function()
+		return not destroyedFlag and bMoveRunning and bMoveRunId == currentRunId and bMoveStage == activeStage
+	end)
+	activeBKillTracker = killTracker
+
+	local function checkEarlyStageTracks(progress)
+		if not hasStageTracks or earlyTracksStopped then return end
+		if math.clamp(progress, 0, 1) >= B_EARLY_STOP_RATIO then
+			earlyTracksStopped = true
+			stopEarlyBStageTracks(activeStage)
+		end
+	end
+
+	local function beginStageTrackFadeOut()
+		if hasStageTracks and not tracksFadingOut then
+			tracksFadingOut = true
+			stopBStageTracks(activeStage, B_TRACK_STOP_FADE)
+		end
+	end
+
+	moveToken = moveToken + 1
+	local myToken = moveToken
+	bMoveRunning = true
+
+	if hasStageTracks then
+		playBStageTracks(activeStage)
+	end
+
+	task.spawn(function()
+		runBStageEffects(activeStage, currentRunId, killTracker)
+	end)
+
+	if activeStage == 4 then
+		scheduleMoveVelocity(B4_VELO_DELAY, B4_VELO_LIFETIME, B4_VELO_VELOCITY, B4_VELO_P, B4_VELO_MAX_FORCE, function()
+			return bMoveRunning and moveToken == myToken
+		end)
+	end
+
+	task.spawn(function()
+		local stepInterval = 1 / 60
+		local currentPose = hrpOffset
+
+		local blendInElapsed = 0
+		local firstCF = stageFrames[1]
+		while blendInElapsed < MOVE_BLEND_TIME and not destroyedFlag and moveToken == myToken do
+			local dt = RunService.Heartbeat:Wait()
+			blendInElapsed = blendInElapsed + dt
+			local alpha = math.clamp(dt / MOVE_BLEND_TIME, 0, 1)
+			currentPose = currentPose:Lerp(firstCF, alpha)
+			hrpOffset = currentPose
+		end
+
+		local totalFrames = #stageFrames
+		for idx, targetCF in ipairs(stageFrames) do
+			if destroyedFlag or moveToken ~= myToken then
+				break
+			end
+			checkEarlyStageTracks(idx / math.max(1, totalFrames))
+			currentPose = targetCF
+			hrpOffset = currentPose
+
+			local elapsed = 0
+			while elapsed < stepInterval and not destroyedFlag and moveToken == myToken do
+				elapsed = elapsed + RunService.Heartbeat:Wait()
+			end
+		end
+
+		local blendOutElapsed = 0
+		while blendOutElapsed < MOVE_BLEND_TIME and not destroyedFlag and moveToken == myToken do
+			local dt = RunService.Heartbeat:Wait()
+			blendOutElapsed = blendOutElapsed + dt
+			local alpha = math.clamp(dt / MOVE_BLEND_TIME, 0, 1)
+			currentPose = currentPose:Lerp(CFrame.new(), alpha)
+			hrpOffset = currentPose
+		end
+
+		beginStageTrackFadeOut()
+
+		if moveToken == myToken then
+			hrpOffset = CFrame.new()
+			bComboIdleTimer = 0
+			bMoveRunning = false
+			if bMoveRunId == currentRunId then
+				killTracker.finishKill()
+				clearBMoveEffects()
+				if activeBKillTracker == killTracker then
+					activeBKillTracker = nil
+				end
+			end
+		end
+	end)
+end
+
+local moveActions = {
+	R = triggerRMove,
+	T = triggerTMove,
+	F = triggerFMove,
+	B = triggerBMove,
+}
+
+for moveName, frame in pairs(moveFrames) do
+	local actionFn = moveActions[moveName]
+	if frame and actionFn then
+		frame.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				actionFn()
+			end
+		end)
+	end
+end
+
+local inputBeganConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed or destroyedFlag then return end
+	if input.KeyCode == Enum.KeyCode.R then
+		triggerRMove()
+	elseif input.KeyCode == Enum.KeyCode.T then
+		triggerTMove()
+	elseif input.KeyCode == Enum.KeyCode.F then
+		triggerFMove()
+	elseif input.KeyCode == Enum.KeyCode.B then
+		triggerBMove()
+	end
+end)
+
+local function UpdateTrack(track, targetTimePos, active, fadeTime, speed, dt, layerOverride)
+	if not track then return end
+	local state = trackState[track]
+	local fade = fadeTime or 0.3
+	local targetSpeed = speed or 0
+	local stepDt = dt or (1 / 60)
+	local blendRate = math.clamp(stepDt / CYCLE_BLEND_TIME, 0, 1)
+
+	if layerOverride ~= nil and state.layer ~= layerOverride then
+		SetLayer(track, layerOverride)
+		state.layer = layerOverride
+	end
+
+	if active then
+		if not track.IsPlaying then
+			pcall(function()
+				track:Play(fade)
+			end)
+			state.currentWeight = math.max(state.currentWeight, 0.01)
+			pcall(function()
+				track:AdjustWeight(state.currentWeight, 0)
+			end)
+		end
+		state.active = true
+		state.currentWeight = state.currentWeight + ((1 - state.currentWeight) * blendRate)
+		pcall(function()
+			track:AdjustWeight(state.currentWeight, 0)
+			if targetTimePos ~= nil then
+				local maxLen = track.Length
+				if maxLen and maxLen > 0 then
+					track.TimePosition = math.clamp(targetTimePos, 0, math.max(0, maxLen - 0.01))
+				else
+					track.TimePosition = targetTimePos
+				end
+				state.timePos = targetTimePos
+			end
+			track:AdjustSpeed(targetSpeed)
+			state.speed = targetSpeed
+		end)
+	else
+		if state.active then
+			state.currentWeight = state.currentWeight + ((0 - state.currentWeight) * blendRate)
+			pcall(function()
+				track:AdjustWeight(state.currentWeight, 0)
+			end)
+			if state.currentWeight <= 0.02 then
+				if track.IsPlaying then
+					pcall(function()
+						track:Stop(fade)
+					end)
+				end
+				state.currentWeight = 0
+				state.active = false
+				state.timePos = nil
+				state.speed = nil
+			end
+		end
+	end
+end
+
+local idleBodyTrack1 = LoadTrack("289338750", 2)
+local idleBodyTrack2 = LoadTrack("21633130", 2)
+local idleBodyTrack3 = LoadTrack("183294396", 3)
+
+local idleArmTrack1 = LoadTrack("175202396", 3)
+local idleArmTrack2 = LoadTrack("221013511", 3)
+
+local idleHeadTrack = LoadTrack("88016955", 4)
+local idleOverlayTrack = LoadTrack("118838856009328", 4)
+local idleOverlayTrack2 = LoadTrack("190032723", 2)
+
+local jumpTrack1 = LoadTrack("157568994", 3)
+local jumpTrack2 = LoadTrack("187562176", 3)
+local jumpTrack3 = LoadTrack("233064613", 2)
+local jumpTrack4 = LoadTrack("321277423", 2)
+
+local fallTrack1 = LoadTrack("289338750", 2)
+local fallTrack2 = LoadTrack("94190213", 2)
+local fallTrack3 = LoadTrack("241279220", 3)
+
+local walkTrack1 = LoadTrack("180426354", 2)
+local walkTrack2 = LoadTrack("289338750", 2)
+
+local walkOverlayTrack = LoadTrack("105921722", 2)
+
+if #preloadQueue > 0 then
+	local batchToPreload = preloadQueue
+	preloadQueue = {}
+	task.spawn(function()
+		if destroyedFlag then return end
+		pcall(function()
+			ContentProvider:PreloadAsync(batchToPreload)
+		end)
+	end)
+end
+
+local cframeBounds = {
+	Start = CFrame.new(),
+	End = CFrame.new(),
+	IdleStart = CFrame.new(),
+	IdleEnd = CFrame.new(),
+	JumpStart = CFrame.new(),
+	JumpEnd = CFrame.new(),
+	FallStart = CFrame.new(),
+	FallEnd = CFrame.new(),
+	WalkStart = CFrame.new(),
+	WalkEnd = CFrame.new(),
+}
+
+local walkAnimAlpha = 0
+local idleAnimAlpha = 0
+local idleOverlayAlpha = 0
+
+local hbConnection
+local charAddedConn
+
+local function cleanupAllRuntime()
+	if destroyedFlag then return end
+	destroyedFlag = true
+	moveToken = moveToken + 1
+	bMoveRunId = bMoveRunId + 1
+	rMoveRunId = rMoveRunId + 1
+	tMoveRunId = tMoveRunId + 1
+	fMoveRunId = fMoveRunId + 1
+	if activeBKillTracker then
+		activeBKillTracker.cancel()
+		activeBKillTracker = nil
+	end
+	if activeRKillTracker then
+		activeRKillTracker.cancel()
+		activeRKillTracker = nil
+	end
+	if activeTKillTracker then
+		activeTKillTracker.cancel()
+		activeTKillTracker = nil
+	end
+	rMoveRunning = false
+	tMoveRunning = false
+	fMoveRunning = false
+	bMoveRunning = false
+	clearMoveWalkSpeedOverride()
+	clearMoveVelocity()
+	clearBMoveEffects()
+	clearRMoveEffects()
+	clearTMoveEffects()
+	stopRMoveTracks()
+	stopTMoveTracks()
+	stopFMoveTracks()
+	stopAllBStageTracks()
+	if inputBeganConn then
+		inputBeganConn:Disconnect()
+		inputBeganConn = nil
+	end
+	if hbConnection then
+		hbConnection:Disconnect()
+		hbConnection = nil
+	end
+	if charAddedConn then
+		charAddedConn:Disconnect()
+		charAddedConn = nil
+	end
+	cleanupMoveGui()
+	cleanupAccessories()
+	if cloneModel and cloneModel.Parent then
+		cloneModel:Destroy()
+	end
+	for _, track in ipairs(allTracks) do
+		pcall(function() track:Stop(0.3) end)
+	end
+end
+
+local diedConn
+diedConn = humanoid.Died:Connect(function()
+	cleanupAllRuntime()
+	if diedConn then diedConn:Disconnect() end
+end)
+
+hbConnection = RunService.Heartbeat:Connect(function(dt)
+	if not charModel or not charModel.Parent or not hrp0 or not hrp1 or not cloneModel or not cloneModel.Parent or humanoid.Health <= 0 then
+		cleanupAllRuntime()
+		return
+	end
+
+	applyWalkSpeed(getEffectiveWalkSpeed())
+
+	if bMoveStage ~= 0 and not bMoveRunning then
+		bComboIdleTimer = bComboIdleTimer + dt
+		if bComboIdleTimer >= B_COMBO_RESET_DELAY then
+			bMoveStage = 0
+			bComboIdleTimer = 0
+		end
+	end
+
+	hrp1Head = hrp1:FindFirstChild("Head") or charModel:FindFirstChild("Head") or hrp1
+	if camera and hrp1Head and camera.CameraSubject ~= hrp1Head then
+		camera.CameraSubject = hrp1Head
+	end
+
+	for _, part in ipairs(cloneParts) do
+		part.CanCollide = false
+		part.CanTouch = false
+		part.CanQuery = false
+	end
+
+	sine = sine + (dt * 60)
+
+	local moveActive = isAnyMoveRunning()
+	local velY = hrp1.AssemblyLinearVelocity.Y
+	local horizVel = Vector3.new(hrp1.AssemblyLinearVelocity.X, 0, hrp1.AssemblyLinearVelocity.Z)
+	local isAirborne = (not moveActive) and (humanoid.FloorMaterial == Enum.Material.Air or math.abs(velY) > 3)
+	local isFalling = isAirborne and (velY < -2)
+	local isJumping = isAirborne and (not isFalling)
+	local isIdle = (not moveActive) and (not isAirborne) and humanoid.MoveDirection.Magnitude < 0.05 and horizVel.Magnitude < 0.5
+	local isWalking = (not moveActive) and (not isAirborne) and (not isIdle)
+
+	if isIdle then
+		idleAnimAlpha = (math.sin(sine / 12) + 1) * 0.5
+		idleOverlayAlpha = (math.sin(sine / 12) + 1) * 0.5
+		UpdateTrack(idleBodyTrack1, 0, true, 0.3, 0, dt)
+		UpdateTrack(idleBodyTrack2, 0, true, 0.3, 0, dt)
+		UpdateTrack(idleBodyTrack3, 0.5 * idleAnimAlpha, true, 0.3, 0, dt)
+		UpdateTrack(idleArmTrack1, 0.4 + ((0.45 - 0.4) * idleAnimAlpha), true, 0.3, 0, dt)
+		UpdateTrack(idleArmTrack2, 0.5 + ((0.55 - 0.5) * idleAnimAlpha), true, 0.3, 0, dt)
+		UpdateTrack(idleHeadTrack, 0.3, true, 0.3, 0, dt)
+		UpdateTrack(idleOverlayTrack, 2 + ((2.2 - 2) * idleOverlayAlpha), true, 0.5, 0, dt)
+		UpdateTrack(idleOverlayTrack2, 0, true, 0.3, 0, dt)
+	else
+		UpdateTrack(idleBodyTrack1, 0, false, 0.3, 0, dt)
+		UpdateTrack(idleBodyTrack2, 0, false, 0.3, 0, dt)
+		UpdateTrack(idleBodyTrack3, 0, false, 0.3, 0, dt)
+		UpdateTrack(idleArmTrack1, 0.4, false, 0.3, 0, dt)
+		UpdateTrack(idleArmTrack2, 0.5, false, 0.3, 0, dt)
+		UpdateTrack(idleHeadTrack, 0.3, false, 0.3, 0, dt)
+		UpdateTrack(idleOverlayTrack, 2, false, 0.5, 0, dt)
+		UpdateTrack(idleOverlayTrack2, 0, false, 0.3, 0, dt)
+	end
+
+	if isJumping then
+		UpdateTrack(jumpTrack1, 0, true, 0.3, 0, dt)
+		UpdateTrack(jumpTrack2, 0, true, 0.3, 0, dt)
+		UpdateTrack(jumpTrack3, 0, true, 0.3, 0, dt)
+		UpdateTrack(jumpTrack4, 0, true, 0.3, 0, dt)
+	else
+		UpdateTrack(jumpTrack1, 0, false, 0.3, 0, dt)
+		UpdateTrack(jumpTrack2, 0, false, 0.3, 0, dt)
+		UpdateTrack(jumpTrack3, 0, false, 0.3, 0, dt)
+		UpdateTrack(jumpTrack4, 0, false, 0.3, 0, dt)
+	end
+
+	if isFalling then
+		UpdateTrack(fallTrack1, 0, true, 0.3, 10, dt)
+		UpdateTrack(fallTrack2, 0.7, true, 0.5, 0, dt)
+		UpdateTrack(fallTrack3, 0, true, 0.3, 0, dt)
+	else
+		UpdateTrack(fallTrack1, 0, false, 0.3, 0, dt)
+		UpdateTrack(fallTrack2, 0.7, false, 0.5, 0, dt)
+		UpdateTrack(fallTrack3, 0, false, 0.3, 0, dt)
+	end
+
+	if isWalking then
+		walkAnimAlpha = (math.sin(sine / 7) + 1) * 0.5
+		UpdateTrack(walkTrack1, 0.4 * walkAnimAlpha, true, 0.3, 0, dt)
+		UpdateTrack(walkTrack2, 0.2 + ((0.1 - 0.2) * walkAnimAlpha), true, 0.3, 0, dt)
+		UpdateTrack(walkOverlayTrack, 1, true, 0.3, 0, dt)
+	else
+		UpdateTrack(walkTrack1, 0, false, 0.3, 0, dt)
+		UpdateTrack(walkTrack2, 0.2, false, 0.3, 0, dt)
+		UpdateTrack(walkOverlayTrack, 1, false, 0.3, 0, dt)
+	end
+
+	if not moveActive then
+		local startCF = cframeBounds.Start
+		local endCF = cframeBounds.End
+		local targetHrpOffset = CFrame.new()
+		local lerpSpeed = 6
+
+		if isFalling then
+			startCF = cframeBounds.FallStart
+			endCF = cframeBounds.FallEnd
+			targetHrpOffset = startCF * (CFrame.new(0, -0.1 + 0.1 * math.cos(sine / 20) * Player_Size, 0) * CFrame.Angles(math.rad(24), 0, 0)) * endCF
+			lerpSpeed = 9
+		elseif isAirborne then
+			startCF = cframeBounds.JumpStart
+			endCF = cframeBounds.JumpEnd
+			targetHrpOffset = startCF * (CFrame.new(0, -0.1 + 0.1 * math.cos(sine / 20) * Player_Size, 0) * CFrame.Angles(math.rad(-16), 0, 0)) * endCF
+			lerpSpeed = 9
+		elseif isIdle then
+			startCF = cframeBounds.IdleStart
+			endCF = cframeBounds.IdleEnd
+			targetHrpOffset = startCF * (CFrame.new(0, -0.1 + 0.1 * Player_Size * math.cos(sine / 12), 0) * CFrame.Angles(0, math.rad(48), 0)) * endCF
+			lerpSpeed = 6
+		else
+			startCF = cframeBounds.WalkStart
+			endCF = cframeBounds.WalkEnd
+			local walkY = -0.175 + 0.025 * math.cos(sine / 3.5) + (-math.sin(sine / 3.5) / 7) * Player_Size
+			local walkPitch = math.rad(3 - 2.5 * math.cos(sine / 3.5))
+			local walkYaw = math.rad(8 * math.cos(sine / 7)) - (hrp1.AssemblyAngularVelocity.Y / 75)
+			targetHrpOffset = startCF * (CFrame.new(0, walkY, 0) * CFrame.Angles(walkPitch, walkYaw, 0)) * endCF
+			lerpSpeed = 9
+		end
+
+		hrpOffset = hrpOffset:Lerp(targetHrpOffset, math.clamp(dt * lerpSpeed, 0, 1))
+	end
+
+	local baseRootCFrame = hrp1.CFrame
+	local rootCFrame = baseRootCFrame * hrpOffset
+
+	hrp0.CFrame = rootCFrame
+	hrp0.AssemblyLinearVelocity = hrp1.AssemblyLinearVelocity
+	cloneRoot.CFrame = rootCFrame
+
+	for _, pair in ipairs(partPairs) do
+		local offsetFromRealRoot = baseRootCFrame:ToObjectSpace(pair.real.CFrame)
+		pair.clone.CFrame = rootCFrame * offsetFromRealRoot
+	end
+
+	for _, acc in ipairs(spawnedAccessories) do
+		local limbPart = cloneModel:FindFirstChild(acc.limbName)
+		if limbPart and limbPart:IsA("BasePart") and acc.part and acc.part.Parent then
+			acc.part.CFrame = limbPart.CFrame * acc.offset
+		end
+	end
+end)
+
+charAddedConn = lp.CharacterAdded:Connect(function(newChar)
+	if newChar ~= charModel then
+		cleanupAllRuntime()
+	end
+end)
+wait(0.1)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local LocalPlayer = Players.LocalPlayer
+
+if not getgenv().Network then
+    getgenv().Network = {
+        BaseParts = {},
+        Velocity = Vector3.new(14.46262424, 14.46262424, 14.46262424)
+    }
+
+    getgenv().Network.RetainPart = function(part)
+        if typeof(part) == "Instance" and part:IsA("BasePart") and part:IsDescendantOf(Workspace) then
+            table.insert(getgenv().Network.BaseParts, part)
+            part.CustomPhysicalProperties = PhysicalProperties.new(0, 0, 0, 0, 0)
+            part.CanCollide = false
+        end
+    end
+
+    LocalPlayer.ReplicationFocus = Workspace
+    RunService.Heartbeat:Connect(function()
+        sethiddenproperty(LocalPlayer, "SimulationRadius", math.huge)
+        for _, part in ipairs(getgenv().Network.BaseParts) do
+            if part:IsDescendantOf(Workspace) then
+                part.Velocity = getgenv().Network.Velocity
+            end
+        end
+    end)
+end
+
+local function ClaimPart(part, targetAttachment)
+    if not (typeof(part) == "Instance" and part:IsA("BasePart")) then
+        return
+    end
+    if part.Anchored or part.Name == "Handle" then
+        return
+    end
+    local parent = part.Parent
+    if parent and (parent:FindFirstChild("Humanoid") or parent:FindFirstChild("Head")) then
+        return
+    end
+
+    for _, child in ipairs(part:GetChildren()) do
+        if child:IsA("BodyAngularVelocity")
+            or child:IsA("BodyForce")
+            or child:IsA("BodyGyro")
+            or child:IsA("BodyPosition")
+            or child:IsA("BodyThrust")
+            or child:IsA("BodyVelocity")
+            or child:IsA("RocketPropulsion")
+            or child:IsA("Attachment")
+            or child:IsA("AlignPosition")
+            or child:IsA("Torque")
+        then
+            child:Destroy()
+        end
+    end
+
+    getgenv().Network.RetainPart(part)
+
+    local attachment = Instance.new("Attachment")
+    attachment.Parent = part
+
+    local torque = Instance.new("Torque")
+    torque.Torque = Vector3.new(100000, 100000, 100000)
+    torque.Attachment0 = attachment
+    torque.Parent = part
+
+    local alignPosition = Instance.new("AlignPosition")
+    alignPosition.MaxForce = 9999999999999999
+    alignPosition.MaxVelocity = math.huge
+    alignPosition.Responsiveness = 200
+    alignPosition.Attachment0 = attachment
+    alignPosition.Attachment1 = targetAttachment
+    alignPosition.Parent = part
+end
