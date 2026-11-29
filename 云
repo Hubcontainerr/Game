@@ -111,6 +111,16 @@
     "Date": "2027"
   },
   {
+    "Title": "R6 Gale",
+    "Genre": "Action",
+    "Description": "OMG IM FIGHTING IT IM FIGHTING IT SO GOOD",
+    "Loadstring": "loadstring(game:HttpGet('https://raw.githubusercontent.com/Hubcontainerr/Game/refs/heads/main/AN%20SC/Gale%20(1).txt'))()",
+    "Img": "https://github.com/Hubcontainerr/Game/blob/main/Untitled867_20261128193139.png?raw=true",
+    "Tags": "r6, universal, FE",
+    "Creator": "NEO+NOLI",
+    "Date": "2027"
+  },
+  {
     "Title": "Minos Prime",
     "Genre": "Action",
     "Description": "Finally he has arrived, NOTE: MAKE SURE TO NOT SPAM THE MOVES",
@@ -228,6 +238,36 @@
     "Img": "https://raw.githubusercontent.com/Fe-ProjectR/GAME-IMAGES/refs/heads/main/Untitled228_20261103164641.png?raw=true",
     "Tags": "r6, r15, universal, FE",
     "Creator": "NOLI",
+    "Date": "2027"
+  },
+  {
+    "Title": "R6 Roll",
+    "Genre": "Action",
+    "Description": "They see me rollin",
+    "Loadstring": "loadstring(game:HttpGet('https://raw.githubusercontent.com/Hubcontainerr/Game/refs/heads/main/AN%20SC/Roll.txt'))()",
+    "Img": "https://github.com/Hubcontainerr/Game/blob/main/AN%20SC/Untitled867_20261124125946.png?raw=true",
+    "Tags": "r6, universal, FE",
+    "Creator": "NEO",
+    "Date": "2027"
+  },
+  {
+    "Title": "R6 Stalker",
+    "Genre": "Action",
+    "Description": "Ar Ar Ar",
+    "Loadstring": "loadstring(game:HttpGet('https://raw.githubusercontent.com/Hubcontainerr/Game/refs/heads/main/AN%20SC/stalker.txt'))()",
+    "Img": "https://github.com/Hubcontainerr/Game/blob/main/AN%20SC/Untitled867_20261120102437.png?raw=true",
+    "Tags": "r6, universal, FE",
+    "Creator": "NEO",
+    "Date": "2027"
+  },
+  {
+    "Title": "R6 Skibidi CLIENTSIDED",
+    "Genre": "Action",
+    "Description": "PLSS NO MOREE I BEG OF THEE",
+    "Loadstring": "loadstring(game:HttpGet('https://raw.githubusercontent.com/Hubcontainerr/Game/refs/heads/main/AN%20SC/Skibidi%20Toilet.txt'))()",
+    "Img": "https://github.com/Hubcontainerr/Game/blob/main/AN%20SC/Untitled867_20261120102213.png?raw=true",
+    "Tags": "r6, universal, FE",
+    "Creator": "NEO",
     "Date": "2027"
   },
   {
